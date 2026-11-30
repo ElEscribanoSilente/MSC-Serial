@@ -12,11 +12,11 @@ import zlib
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', 'src'))
 import mscs
 from mscs._core import (
-    MAGIC, VERSION, _NONE, _BOOL, _INT, _FLOAT, _STR, _BYTES,
-    _LIST, _TUPLE, _DICT, _SET, _NDARRAY, _OBJ, _COMPLEX,
-    _FROZENSET, _DATETIME, _DATE, _TIME, _TIMEDELTA, _DECIMAL,
-    _ENUM, _BYTEARRAY, _REF, _UUID, _PATH, _TENSOR, _TIMEDELTA2,
-    _DEQUE, MAX_DEPTH, MAX_SIZE, MAX_COLLECTION, MAX_STRING, _Encoder,
+    MAGIC, VERSION, _NONE, _INT, _STR, _BYTES,
+    _LIST, _DICT, _SET, _NDARRAY, _OBJ,
+    _DATETIME, _DATE, _TIME, _TIMEDELTA, _DECIMAL,
+    _ENUM, _BYTEARRAY, _REF, _PATH, _TENSOR, _TIMEDELTA2,
+    _DEQUE, MAX_SIZE, MAX_COLLECTION, MAX_STRING,
     _registry, _is_safe_dtype,
 )
 
@@ -212,8 +212,6 @@ def main():
     # ═══════════════ 6. PATH SECURITY ═══════════════
     print("\n  -- 6. Path deserialization --")
 
-    import pathlib
-
     def test_path_traversal():
         payload = HEADER + _PATH
         p = '../../../../etc/passwd'.encode('utf-8')
@@ -229,8 +227,7 @@ def main():
         payload += struct.pack('<I', len(p)) + p
         result = mscs.loads(payload, strict=False)
         return result
-    test_note("path with null byte", test_path_null,
-              "INFO: null bytes in paths")
+    test_reject("path with null byte", test_path_null)
 
     # ═══════════════ 7. CRC INTEGRITY ═══════════════
     print("\n  -- 7. CRC integrity --")

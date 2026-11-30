@@ -1,0 +1,115 @@
+FFFF                                                                     [100%]
+================================== FAILURES ===================================
+_______________ test_f2_01_isolated_registries_across_all_apis ________________
+
+    def test_f2_01_isolated_registries_across_all_apis() -> None:
+>       reg1 = mscs.Registry()
+               ^^^^^^^^^^^^^
+E       AttributeError: module 'mscs' has no attribute 'Registry'. Did you mean: 'register'?
+
+tests\test_fase2_juez.py:218: AttributeError
+_________ test_f2_01_unregister_alias_clear_copy_default_and_globals __________
+
+    def test_f2_01_unregister_alias_clear_copy_default_and_globals() -> None:
+>       reg = mscs.Registry()
+              ^^^^^^^^^^^^^
+E       AttributeError: module 'mscs' has no attribute 'Registry'. Did you mean: 'register'?
+
+tests\test_fase2_juez.py:294: AttributeError
+________ test_f2_01_invalid_registry_raises_typeerror_before_stream_io ________
+
+    def test_f2_01_invalid_registry_raises_typeerror_before_stream_io() -> None:
+        spy_load = _SpyStream()
+        _assert_raises(
+            TypeError,
+            "F2_01_registry_aislado_y_unregister",
+            mscs.load,
+            spy_load,
+            registry="invalido",
+        )
+        assert spy_load.read_calls == 0, (
+            "F2_01_registry_aislado_y_unregister: load leyo del stream antes de validar registry"
+        )
+    
+        spy_dump = _SpyStream()
+        _assert_raises(
+            TypeError,
+            "F2_01_registry_aislado_y_unregister",
+            mscs.dump,
+            [1, 2],
+            spy_dump,
+            registry="invalido",
+        )
+        assert spy_dump.write_calls == 0, (
+            "F2_01_registry_aislado_y_unregister: dump escribio al stream antes de validar registry"
+        )
+    
+        spy_load_comp = _SpyStream()
+>       _assert_raises(
+            TypeError,
+            "F2_01_registry_aislado_y_unregister",
+            mscs.load_compressed,
+            spy_load_comp,
+            registry="invalido",
+        )
+
+tests\test_fase2_juez.py:390: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+tests\test_fase2_juez.py:200: in _assert_raises
+    fn(*args, **kwargs)
+src\mscs\_core.py:1979: in load_compressed
+    header = file.read(4)
+             ^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+self = <test_fase2_juez._SpyStream object at 0x000001E95F9C9A90>, n = 4
+
+    def read(self, n: int = -1) -> bytes:
+        self.read_calls += 1
+>       raise AssertionError(
+            "F2_01_registry_aislado_y_unregister: stream.read() ejecutado antes de validar registry"
+        )
+E       AssertionError: F2_01_registry_aislado_y_unregister: stream.read() ejecutado antes de validar registry
+
+tests\test_fase2_juez.py:187: AssertionError
+____________ test_f2_01_concurrent_isolated_registries_16_threads _____________
+
+    def test_f2_01_concurrent_isolated_registries_16_threads() -> None:
+        errors: list[BaseException] = []
+        barrier = threading.Barrier(16)
+    
+        def worker(idx: int) -> None:
+            try:
+                cls = _F201_THREAD_CLASSES[idx]
+                reg = mscs.Registry()
+                barrier.wait(timeout=5.0)
+                for round_idx in range(25):
+                    reg.register(cls)
+                    assert cls in reg
+                    inst = cls(round_idx)
+                    raw = mscs.dumps(inst, registry=reg)
+                    out = mscs.loads(raw, registry=reg)
+                    assert type(out) is cls and out.v == round_idx
+                    assert reg.unregister(cls) is True
+                    assert cls not in reg
+            except BaseException as exc:  # noqa: BLE001
+                errors.append(exc)
+    
+        threads = [threading.Thread(target=worker, args=(i,)) for i in range(16)]
+        for t in threads:
+            t.start()
+        for t in threads:
+            t.join(timeout=15.0)
+            assert not t.is_alive(), "F2_01_registry_aislado_y_unregister: hilo colgado en test concurrente"
+    
+>       assert not errors, f"F2_01_registry_aislado_y_unregister: errores en concurrencia: {errors!r}"
+E       AssertionError: F2_01_registry_aislado_y_unregister: errores en concurrencia: [AttributeError("module 'mscs' has no attribute 'Registry'"), AttributeError("module 'mscs' has no attribute 'Registry'"), AttributeError("module 'mscs' has no attribute 'Registry'"), AttributeError("module 'mscs' has no attribute 'Registry'"), AttributeError("module 'mscs' has no attribute 'Registry'"), AttributeError("module 'mscs' has no attribute 'Registry'"), AttributeError("module 'mscs' has no attribute 'Registry'"), AttributeError("module 'mscs' has no attribute 'Registry'"), AttributeError("module 'mscs' has no attribute 'Registry'"), AttributeError("module 'mscs' has no attribute 'Registry'"), AttributeError("module 'mscs' has no attribute 'Registry'"), AttributeError("module 'mscs' has no attribute 'Registry'"), AttributeError("module 'mscs' has no attribute 'Registry'"), AttributeError("module 'mscs' has no attribute 'Registry'"), AttributeError("module 'mscs' has no attribute 'Registry'"), AttributeError("module 'mscs' has no attribute 'Registry'")]
+E       assert not [AttributeError("module 'mscs' has no attribute 'Registry'"), AttributeError("module 'mscs' has no attribute 'Registry...teError("module 'mscs' has no attribute 'Registry'"), AttributeError("module 'mscs' has no attribute 'Registry'"), ...]
+
+tests\test_fase2_juez.py:457: AssertionError
+=========================== short test summary info ===========================
+FAILED tests\test_fase2_juez.py::test_f2_01_isolated_registries_across_all_apis
+FAILED tests\test_fase2_juez.py::test_f2_01_unregister_alias_clear_copy_default_and_globals
+FAILED tests\test_fase2_juez.py::test_f2_01_invalid_registry_raises_typeerror_before_stream_io
+FAILED tests\test_fase2_juez.py::test_f2_01_concurrent_isolated_registries_16_threads
+4 failed, 29 deselected in 5.83s

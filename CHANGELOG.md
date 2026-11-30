@@ -2,6 +2,35 @@
 
 All notable changes to MSCS are documented here.
 
+## [2.7.0] — 2026-11-30
+
+### Security
+- **Eliminate `_Pending` sentinel escape across all decoder paths** — track shallow and deep open references via dual counters (`_pending_objs`, `_pending_deep_objs`) in `_assign_obj_attr` and guard deferred resolution so unfinished `_Pending` placeholders never reach custom `__setattr__`, `@property` setters, `__setstate__`, `Enum._missing_`, `set`, `frozenset`, or `dict` keys; unresolved cycles fail closed with `MSCDecodeError`.
+- **Block native hashing during open ancestor windows** — prevent `tuple`, `frozenset`, and frozen dataclasses/objects whose transitively reachable subgraphs still hold open references or deferred objects from triggering native `__hash__` before full materialization.
+- **Bound `_NDARRAY` / `_TENSOR` metadata splitting and class-path length** — inspect pipe counts with C-level `meta.count('|')` before calling `.split('|')` (stopping multi-megabyte pipe-bomb amplification), enforce strict ASCII digits in `_parse_shape()` and `requires_grad in ('0', '1')`, and cap `_ENUM` / `_OBJ` class paths at `MAX_CLASS_PATH` (4,096 UTF-8 bytes).
+- **Replace recursive deferred resolution with iterative traversal** — rewrite `_resolve_ref()`, `_contains_pending()`, and `_collect_pending_refs()` using explicit stacks/queues so deep reference cascades (1,500+ nodes) respect `max_depth` cleanly instead of raising `RecursionError`.
+- **Enforce fail-fast API validation and strict wire-header / state checks** — validate numeric resource limits (`bool` rejected, non-negative `int` required), `hmac_key` (`bytes`, `bytearray`, or `memoryview`), and `registry` (`Registry` or `None`) upfront before reading streams or dispatching `v1` payloads; prevent stale deferred dict fix-ups from clobbering later duplicate keys; require `type(state) is dict` with `str` keys on `_OBJ` payloads; reject reserved `v2` header flags (`flags & ~0x03`) and `0x03` (`CRC | HMAC`); validate `ZoneInfo` keys against `_RE_TZ_KEY` (max 128 chars); and promote null-byte `_PATH` checks in `tests/security_audit.py` from informational note to hard rejection.
+
+### Added
+- **Isolated, thread-safe `mscs.Registry`** — add instantiable `Registry(copy_default=False)` backed by `threading.RLock` (`register`, `register_alias`, `register_module`, `unregister`, `clear`, `get`, `resolve`, `is_registered_class`, `list_registered`, `copy`, `__contains__`, `__len__`), module-level helpers (`unregister`, `clear_registry`, `list_registered`), and keyword-only `registry=` support across `dumps`, `loads`, `dump`, `load`, `dump_compressed`, `load_compressed`, and `copy`.
+- **Exact-type preservation for registered builtin and collection subclasses** — dispatch core wire tags by exact runtime type (`_EXACT_WIRE_TYPES`) so registered `NamedTuple`, `OrderedDict`, `defaultdict` (with registered or builtin `default_factory`), and custom subclasses of `list`, `dict`, `set`, `frozenset`, `deque`, `int`, `float`, `complex`, `str`, `bytes`, and `bytearray` round-trip via `_OBJ` with exact class identity, element/key ordering, `maxlen`, attributes/slots, and cycle support.
+- **Full `datetime` / `time` `fold` and `ZoneInfo` round-trip fidelity** — encode `fold=1` and `ZoneInfo` keys via validated additive metadata (`|fold=1`, `|tz=<key>`), with graceful fixed-offset fallback on hosts lacking IANA `tzdata`.
+- **Richer `inspect()` diagnostics and complete PEP 561 typing** — accept `bytes`, `bytearray`, and `memoryview` zero-copy in `inspect()`, report `has_hmac`, validate framing minimum lengths and `root_tag` (`!= 0x15` `_REF` and known tag), synchronize all 33 public symbols in `__all__` (`MAX_NDARRAY_DIMS`, `MAX_DIM_DIGITS`, `MAX_CLASS_PATH`, `Registry`, `unregister`, `clear_registry`, `list_registered`), and achieve zero errors under `mypy --strict` and `ruff`.
+
+### Fixed
+- **Prevent encoder `id()` reuse aliasing and `repr()` set sorting** — retain strong references (`_pinned`) for transient objects yielded during encoding so CPython cannot reuse `id(obj)` mid-pass; sort already-encoded ref-free binary fragments for simple scalar `set`/`frozenset` instances (`_SIMPLE_SET_SCALARS`, including `Path` scalars) for deterministic output without ever invoking `repr()`.
+- **Clean `MSCEncodeError` on oversized `u16`-framed scalars** — raise `MSCEncodeError` instead of leaking `struct.error` when `Decimal`, `datetime`, or `time` encodings exceed 65,535 UTF-8 bytes.
+- **Decouple `copy()` from untrusted `MAX_HASH_WORK` ceiling and validate `benchmark()`** — pass `max_hash_work=sys.maxsize` inside `copy()` (while forwarding `max_depth` and `registry` with `strict=False`) so large trusted hashed graphs copy cleanly; validate `rounds` as `int >= 1` in `benchmark()`.
+- **Eliminate Hypothesis large-integer warning and expand fuzz tag coverage** — replace the 19,728-digit decimal bound in `tests/test_fuzz.py` with binary `int.from_bytes` generation up to `MAX_INT_BYTES` (zero warnings under `pytest -W error`) and add `_DEQUE` (`0x1A`) to tag-suffix fuzzing.
+
+### Compatibility
+- All valid `v1` and `v2` payloads remain readable. `datetime` and `time` values with `fold=0` and without `ZoneInfo` produce identical wire bytes to 2.6.x; payloads carrying `|fold=1` or `|tz=<key>` require 2.7.0+ readers.
+- Unregistered subclasses of builtin types continue to serialize as their base wire types (`int`, `str`, `list`, `dict`, `tuple`, etc.); registering a subclass opts into exact `_OBJ` round-tripping.
+- Forged `v2` headers setting reserved flag bits or simultaneous `CRC | HMAC` (`0x03`), `_OBJ` states with non-`str` keys, and `_PATH` payloads with embedded NUL bytes now fail closed with `MSCDecodeError`.
+
+### Tests
+- Suite grows from 408 to 635 regression, adversarial, and property cases (227 added across `test_fase1_juez.py`, `test_fase1_probador.py`, `test_fase2_juez.py`, and `test_fase2_probador.py`), passing with zero warnings under `pytest -W error` alongside 80/80 checks in `tests/security_audit.py`.
+
 ## [2.6.1] - 2026-09-13
 
 ### Packaging

@@ -224,9 +224,13 @@ def test_frozen_slots_dataclass_keeps_inherited_slot_and_legacy_list_state():
     result = mscs.loads(mscs.dumps(obj))
     assert (result.x, result.y) == (2, 1)
     # 2.5.1 used the generated __getstate__ list for this class.
-    buf = io.BytesIO(b'MSCS\x02\x00'); buf.seek(6)
-    enc = core._Encoder(buf); enc.ref_counter = 1
-    buf.write(core._OBJ); enc._encode_str(core._class_key(Child)); enc.encode([7])
+    buf = io.BytesIO(b'MSCS\x02\x00')
+    buf.seek(6)
+    enc = core._Encoder(buf)
+    enc.ref_counter = 1
+    buf.write(core._OBJ)
+    enc._encode_str(core._class_key(Child))
+    enc.encode([7])
     legacy = mscs.loads(buf.getvalue())
     assert legacy.y == 7 and not hasattr(legacy, 'x')
 

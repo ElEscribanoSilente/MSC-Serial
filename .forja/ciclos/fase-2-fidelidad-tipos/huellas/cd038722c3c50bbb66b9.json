@@ -1,0 +1,11 @@
+{
+  "src/mscs/__init__.py": "7be0d1eb3d5039be2117706cb65345fa9ac488940da3d213af07c156478342fd",
+  "src/mscs/_core.py": "89096ea4405ddbe703f205066f2dc4f18af693fc5d12f3231633869194ca358f",
+  "tests/benchmark.py": "fd5d06744b95fd93b5c4e2d96b559c98ab559a1a31a5caa0f29dd5454f00aaa6",
+  "tests/security_audit.py": "0257f53fd995844f110b2ad7418e019d773c5eed4b196d8349bbfb1882d97e8b",
+  "tests/test_audit_repairs.py": "30c72f5b30b0c4f36a3f7588662ddebbac0beaaec5eb6e2742e56d33896be2f4",
+  "tests/test_fase2_juez.py": "614bb072cf79a6432a611441a130c1f3cf71af1aa0172ade0aa242c8e91ed4d9",
+  "tests/test_fase2_probador.py": "d2997bafce3eccf034281bfbc82ef78ac9434cf60680908114f7a2cac35cc2f7",
+  "tests/test_fuzz.py": "ffbb52f0519068a36312548842bc1bed370be88e4ba06c44b4f2d739df67e1a3",
+  "tests/test_mscs.py": "de6f2e60645c884c6151c9ce1b6be1e704bd77462a21be70531ab954a3c6b5f3"
+}

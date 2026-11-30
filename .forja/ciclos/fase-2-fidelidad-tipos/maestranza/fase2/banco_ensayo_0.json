@@ -1,0 +1,227 @@
+{
+  "schema_version": 2,
+  "banco_version": "2.3",
+  "modulo": "D:\\msc_serial",
+  "hash_pieza": "13990ce10c02de8e",
+  "hash_momento": "tras-copia",
+  "git": {
+    "commit": "c18066d7e3fa",
+    "sucios": 96,
+    "ignorados": 18
+  },
+  "banco": "D:\\msc_serial\\.forja\\bancos\\maestranza-9q15h5l_",
+  "modo": "bateria",
+  "so": "nt/win32",
+  "python": "3.13.15",
+  "inicio": "2026-11-30T14:40:20+00:00",
+  "herramientas": {
+    "python": "Python 3.13.15",
+    "ruff": "ruff 0.8.6",
+    "ruff_origen": "C:\\Users\\Raul\\AppData\\Roaming\\Python\\Python313\\Scripts\\ruff.EXE",
+    "pytest": "pytest 9.1.1"
+  },
+  "entorno": {
+    "pasadas": [
+      "COMSPEC",
+      "HOME",
+      "LANG",
+      "LC_ALL",
+      "PATH",
+      "PATHEXT",
+      "PIP_DISABLE_PIP_VERSION_CHECK",
+      "PIP_NO_INPUT",
+      "PYTHONDONTWRITEBYTECODE",
+      "PYTHONHASHSEED",
+      "PYTHONIOENCODING",
+      "PYTHONNOUSERSITE",
+      "PYTHONPATH",
+      "PYTHONSAFEPATH",
+      "SYSTEMROOT",
+      "TEMP",
+      "TERM",
+      "TMP",
+      "TMPDIR"
+    ],
+    "descartadas": [
+      "PYTHONPATH",
+      "PYTHONUTF8"
+    ],
+    "env_pasar": [],
+    "canarios": {
+      "banco": "intacto",
+      "temp_sistema": "intacto"
+    }
+  },
+  "degradado": [
+    "sin-venv: dependencias del entorno anfitrión — reproducibilidad perdida"
+  ],
+  "ambito": null,
+  "sombras": [],
+  "pasos": [
+    {
+      "paso": "preparar",
+      "estado": "verde",
+      "s": 0.2,
+      "nota": "sin venv (python actual) · copia aislada; pieza sin empaquetado instalado: PYTHONPATH=D:\\msc_serial\\.forja\\bancos\\maestranza-9q15h5l_\\obj\\msc_serial\\src;D:\\msc_serial\\.forja\\bancos\\maestranza-9q15h5l_\\obj\\msc_serial en importar/tests/smoke"
+    },
+    {
+      "paso": "compilar",
+      "estado": "verde",
+      "cmd": [
+        "D:\\msc_serial\\.cache\\audit-env-py313\\Scripts\\python.exe",
+        "-P",
+        "-m",
+        "compileall",
+        "-q",
+        "-x",
+        "^D:\\\\msc_serial\\\\\\.forja\\\\bancos\\\\maestranza\\-9q15h5l_\\\\obj\\\\msc_serial[\\\\/](?:.*[\\\\/])?(?:\\.forja|\\.git|\\.mypy_cache|\\.nox|\\.pytest_cache|\\.ruff_cache|\\.tox|\\.venv|__pycache__|_banco|node_modules|venv|[^\\\\/]*\\.egg-info|[^\\\\/]*\\.dist-info)(?:[\\\\/]|$)",
+        "D:\\msc_serial\\.forja\\bancos\\maestranza-9q15h5l_\\obj\\msc_serial"
+      ],
+      "cwd": "D:\\msc_serial\\.forja\\bancos\\maestranza-9q15h5l_",
+      "exit": 0,
+      "s": 0.76,
+      "salida": "",
+      "log": "D:\\msc_serial\\.forja\\bancos\\maestranza-9q15h5l_\\logs\\compilar.log"
+    },
+    {
+      "paso": "importar",
+      "estado": "verde",
+      "cmd": [
+        "D:\\msc_serial\\.cache\\audit-env-py313\\Scripts\\python.exe",
+        "-P",
+        "-c",
+        "import importlib\nexigidos = ['mscs']\nopcionales = []\nfor n in exigidos:\n    importlib.import_module(n)\nausentes = []\nfor n in opcionales:\n    try:\n        importlib.import_module(n)\n    except ModuleNotFoundError as e:\n        if e.name not in (n, n.split('.')[0]):\n            raise\n        ausentes.append(n)\nprint('importados:', [n for n in exigidos + opcionales if n not in ausentes])\nif ausentes:\n    print('no instalados (opcionales):', ausentes)\n"
+      ],
+      "cwd": "D:\\msc_serial\\.forja\\bancos\\maestranza-9q15h5l_",
+      "exit": 0,
+      "s": 5.0,
+      "salida": "importados: ['mscs']",
+      "log": "D:\\msc_serial\\.forja\\bancos\\maestranza-9q15h5l_\\logs\\importar.log"
+    },
+    {
+      "paso": "lint",
+      "estado": "rojo",
+      "cmd": [
+        "C:\\Users\\Raul\\AppData\\Roaming\\Python\\Python313\\Scripts\\ruff.EXE",
+        "check",
+        "--isolated",
+        "--no-cache",
+        "--no-respect-gitignore",
+        "--exclude",
+        ".forja,.git,.mypy_cache,.nox,.pytest_cache,.ruff_cache,.tox,.venv,__pycache__,_banco,node_modules,venv,*.egg-info,*.dist-info",
+        "--select",
+        "E9,F,B,PLE",
+        "--per-file-ignores",
+        "__init__.py:F401",
+        "--output-format",
+        "json",
+        "--output-file",
+        "D:\\msc_serial\\.forja\\bancos\\maestranza-9q15h5l_\\lint.json",
+        "D:\\msc_serial\\.forja\\bancos\\maestranza-9q15h5l_\\obj\\msc_serial"
+      ],
+      "cwd": "D:\\msc_serial\\.forja\\bancos\\maestranza-9q15h5l_",
+      "exit": 1,
+      "s": 0.1,
+      "salida": "D:\\msc_serial\\.forja\\bancos\\maestranza-9q15h5l_\\obj\\msc_serial\\tests\\test_fase2_probador.py:1079:5: B010 Do not call `setattr` with a constant attribute value. It is not any safer than normal property access.\nD:\\msc_serial\\.forja\\bancos\\maestranza-9q15h5l_\\obj\\msc_serial\\tests\\test_fase2_probador.py:1080:5: B010 Do not call `setattr` with a constant attribute value. It is not any safer than normal property access.\nD:\\msc_serial\\.forja\\bancos\\maestranza-9q15h5l_\\obj\\msc_serial\\tests\\test_fase2_probador.py:1081:5: B010 Do not call `setattr` with a constant attribute value. It is not any safer than normal property access.",
+      "log": "D:\\msc_serial\\.forja\\bancos\\maestranza-9q15h5l_\\logs\\lint.log",
+      "hallazgos": 3
+    },
+    {
+      "paso": "tipos",
+      "estado": "omitido",
+      "nota": "opt-in (--tipos)"
+    },
+    {
+      "paso": "tests",
+      "estado": "verde",
+      "cmd": [
+        "D:\\msc_serial\\.cache\\audit-env-py313\\Scripts\\python.exe",
+        "-P",
+        "-m",
+        "pytest",
+        "-q",
+        "--color=no",
+        "-p",
+        "no:cacheprovider",
+        "-o",
+        "addopts=",
+        "--rootdir=D:\\msc_serial\\.forja\\bancos\\maestranza-9q15h5l_\\obj\\msc_serial",
+        "--junitxml=D:\\msc_serial\\.forja\\bancos\\maestranza-9q15h5l_\\tests.xml",
+        "-x",
+        "--basetemp=D:\\msc_serial\\.forja\\bancos\\maestranza-9q15h5l_\\tmp-pytest",
+        "-o",
+        "verbosity_assertions=2",
+        "D:\\msc_serial\\.forja\\bancos\\maestranza-9q15h5l_\\obj\\msc_serial"
+      ],
+      "cwd": "D:\\msc_serial\\.forja\\bancos\\maestranza-9q15h5l_",
+      "exit": 0,
+      "s": 34.71,
+      "salida": "........................................................................ [ 11%]\n........................................................................ [ 22%]\n........................................................................ [ 34%]\n........................................................................ [ 45%]\n........................................................................ [ 56%]\n........................................................................ [ 68%]\n........................................................................ [ 79%]\n........................................................................ [ 90%]\n...........................................................              [100%]\n635 passed in 32.68s",
+      "log": "D:\\msc_serial\\.forja\\bancos\\maestranza-9q15h5l_\\logs\\tests.log",
+      "tests": {
+        "colectados": 635,
+        "pasados": 635,
+        "fallidos": 0,
+        "errores": 0,
+        "omitidos": 0
+      }
+    },
+    {
+      "paso": "smoke",
+      "estado": "rojo",
+      "cmd": [
+        "powershell",
+        "-NoProfile",
+        "-Command",
+        "& { mypy --strict --ignore-missing-imports --no-site-packages src; if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }; ruff check --isolated --no-cache src tests scripts; if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }; python tests/security_audit.py; exit $LASTEXITCODE }"
+      ],
+      "cwd": "D:\\msc_serial\\.forja\\bancos\\maestranza-9q15h5l_\\obj\\msc_serial",
+      "exit": 1,
+      "s": 0.7,
+      "salida": "Traceback (most recent call last):\n  File \"<frozen runpy>\", line 198, in _run_module_as_main\n  File \"<frozen runpy>\", line 88, in _run_code\n  File \"C:\\Users\\Raul\\AppData\\Roaming\\Python\\Python313\\Scripts\\mypy.exe\\__main__.py\", line 2, in <module>\n    from mypy.__main__ import console_entry\nModuleNotFoundError: No module named 'mypy'",
+      "log": "D:\\msc_serial\\.forja\\bancos\\maestranza-9q15h5l_\\logs\\smoke.log"
+    }
+  ],
+  "veredicto": "rojo-codigo",
+  "primer_rojo": "lint",
+  "omitidos": [
+    "tipos"
+  ],
+  "duracion_total_s": 155.53,
+  "banco_conservado": true,
+  "logs_borrados": false,
+  "orden": {
+    "id": "mscs-fase2",
+    "sello": "ae954b9877a47436b21168057b3b7cecef0c2afae1c2e3f6aff2674301b57f4e",
+    "extras": []
+  },
+  "ignorar": {
+    "patrones": [
+      ".cache",
+      ".hypothesis",
+      "_criba",
+      ".claude",
+      ".benchmarks",
+      "CLAUDE.md"
+    ],
+    "entradas": 6,
+    "py": 95771
+  },
+  "herramientas_fijadas": {
+    "ruff": "ruff==0.8.6",
+    "pytest": "pytest==9.1.1"
+  },
+  "herramientas_sin_fijar": [],
+  "herramientas_origen": {
+    "ruff": "anfitrion",
+    "pytest": "anfitrion"
+  },
+  "ruedas": null,
+  "carga": {
+    "nucleos": 10,
+    "cpu_maquina_pct": 64.8,
+    "carga_1m": null,
+    "ram_libre_gb": 4.8,
+    "python_vivos": null
+  }
+}

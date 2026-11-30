@@ -16,18 +16,18 @@ import dataclasses
 from datetime import datetime, date, time, timedelta
 from decimal import Decimal
 from uuid import UUID
-from pathlib import Path, PurePosixPath
+from pathlib import Path
 
 import pytest
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', 'src'))
 import mscs
 from mscs._core import (
-    MAGIC, VERSION, MAX_DEPTH, MAX_SIZE, MAX_COLLECTION, MAX_STRING,
-    MAX_COMPRESSED, _NONE, _BOOL, _INT, _FLOAT, _STR, _BYTES,
-    _LIST, _TUPLE, _DICT, _SET, _NDARRAY, _OBJ, _COMPLEX,
+    MAGIC, VERSION, MAX_SIZE, MAX_COLLECTION, MAX_STRING,
+    _NONE, _INT, _STR, _BYTES,
+    _LIST, _TUPLE, _DICT, _SET, _NDARRAY, _OBJ,
     _FROZENSET, _DATETIME, _DATE, _TIME, _TIMEDELTA, _DECIMAL,
-    _ENUM, _BYTEARRAY, _REF, _UUID, _PATH, _TENSOR, _TIMEDELTA2, _DEQUE,
+    _ENUM, _REF, _PATH, _TENSOR, _TIMEDELTA2, _DEQUE,
     _is_safe_dtype, _registry, _class_key,
 )
 
@@ -1214,9 +1214,13 @@ class TestCompressedIntegrity:
         if corrupt == "garbage":
             body = b'\xDE\xAD\xBE\xEF' * 20
         elif corrupt == "bitflip":
-            body = bytearray(good); body[len(body) // 2] ^= 0xFF; body = bytes(body)
+            body = bytearray(good)
+            body[len(body) // 2] ^= 0xFF
+            body = bytes(body)
         else:  # adler
-            body = bytearray(good); body[-1] ^= 0xFF; body = bytes(body)
+            body = bytearray(good)
+            body[-1] ^= 0xFF
+            body = bytes(body)
         blob = struct.pack('<I', len(raw)) + body
         with pytest.raises(mscs.MSCDecodeError):
             mscs.load_compressed(io.BytesIO(blob), strict=False)
@@ -1226,7 +1230,8 @@ class TestCompressedIntegrity:
         # Datos incompresibles comprimen a MÁS que su tamaño crudo; con
         # max_size ajustado al tamaño real, el bound de lectura comprimida
         # (compressBound) no debe rechazar un dump_compressed legítimo.
-        import os as _os, zlib as _zlib
+        import os as _os
+        import zlib as _zlib
         obj = _os.urandom(n)
         raw = mscs.dumps(obj)
         blob = struct.pack('<I', len(raw)) + _zlib.compress(raw, level)

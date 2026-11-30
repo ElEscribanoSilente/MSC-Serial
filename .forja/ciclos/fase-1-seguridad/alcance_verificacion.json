@@ -1,0 +1,40 @@
+{
+  "archivos": {
+    "src/mscs/_core.py": "propio_en_alcance",
+    "tests/test_fase1_juez.py": "propio_en_alcance",
+    "tests/test_fase1_probador.py": "propio_en_alcance"
+  },
+  "argv": [
+    "verificar",
+    "--repo",
+    "D:/msc_serial",
+    "--reporte",
+    "D:/msc_serial/.forja/reportes/juez-1.json",
+    "--reporte",
+    "D:/msc_serial/.forja/reportes/implementador-1.json",
+    "--reporte",
+    "D:/msc_serial/.forja/reportes/implementador-2.json",
+    "--reporte",
+    "D:/msc_serial/.forja/reportes/implementador-3.json",
+    "--reporte",
+    "D:/msc_serial/.forja/reportes/probador-1.json"
+  ],
+  "cambios_propios": [
+    "src/mscs/_core.py",
+    "tests/test_fase1_juez.py",
+    "tests/test_fase1_probador.py"
+  ],
+  "cwd": "D:\\msc_serial",
+  "declarados_sin_cambio": [],
+  "enmiendas": [],
+  "hallazgos": [
+    {
+      "detalle": "src/mscs/_core.py",
+      "tipo": "colision_de_escritores"
+    }
+  ],
+  "huella_arbol": "56e0e5fa2dd8c3348663",
+  "no_declarados": [],
+  "schema_version": 2,
+  "violaciones": 0
+}

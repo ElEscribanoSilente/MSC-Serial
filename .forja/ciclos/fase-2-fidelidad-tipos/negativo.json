@@ -1,0 +1,275 @@
+{
+  "pruebas": {
+    "F2_01_registry_aislado_y_unregister": {
+      "argv": [
+        "--repo",
+        "D:/msc_serial",
+        "--nombre",
+        "F2_01_registry_aislado_y_unregister",
+        "--retirar",
+        "src/mscs/_core.py",
+        "--retirar",
+        "src/mscs/__init__.py",
+        "--incluir",
+        "src",
+        "--incluir",
+        "tests",
+        "--tmp",
+        "D:/msc_serial/.forja/tmp-neg",
+        "--cmd",
+        "D:/msc_serial/.cache/audit-env-py313/Scripts/python.exe -m pytest tests/test_fase2_juez.py -k test_f2_01 -q",
+        "--espera",
+        "failed"
+      ],
+      "comando": "D:/msc_serial/.cache/audit-env-py313/Scripts/python.exe -m pytest tests/test_fase2_juez.py -k test_f2_01 -q",
+      "con_fix": {
+        "codigo_salida": 0,
+        "cola_salida": "....                                                                     [100%]\n4 passed, 29 deselected in 5.33s",
+        "duracion_s": 7.16,
+        "timeout": false
+      },
+      "cwd": "D:\\msc_serial",
+      "espera": "failed",
+      "huella_arbol": "ccffa7ab211264934107",
+      "motivo": "el oráculo enrojece al retirar el cambio",
+      "registrado_utc": "2026-11-30T14:46:46Z",
+      "resultado": "discrimina",
+      "retirado": [
+        "src/mscs/__init__.py",
+        "src/mscs/_core.py"
+      ],
+      "sin_fix": {
+        "codigo_salida": 1,
+        "cola_salida": "\n    def test_f2_01_concurrent_isolated_registries_16_threads() -> None:\n        errors: list[BaseException] = []\n        barrier = threading.Barrier(16)\n    \n        def worker(idx: int) -> None:\n            try:\n                cls = _F201_THREAD_CLASSES[idx]\n                reg = mscs.Registry()\n                barrier.wait(timeout=5.0)\n                for round_idx in range(25):\n                    reg.register(cls)\n                    assert cls in reg\n                    inst = cls(round_idx)\n                    raw = mscs.dumps(inst, registry=reg)\n                    out = mscs.loads(raw, registry=reg)\n                    assert type(out) is cls and out.v == round_idx\n                    assert reg.unregister(cls) is True\n                    assert cls not in reg\n            except BaseException as exc:  # noqa: BLE001\n                errors.append(exc)\n    \n        threads = [threading.Thread(target=worker, args=(i,)) for i in range(16)]\n        for t in threads:\n            t.start()\n        for t in threads:\n            t.join(timeout=15.0)\n            assert not t.is_alive(), \"F2_01_registry_aislado_y_unregister: hilo colgado en test concurrente\"\n    \n>       assert not errors, f\"F2_01_registry_aislado_y_unregister: errores en concurrencia: {errors!r}\"\nE       AssertionError: F2_01_registry_aislado_y_unregister: errores en concurrencia: [AttributeError(\"module 'mscs' has no attribute 'Registry'\"), AttributeError(\"module 'mscs' has no attribute 'Registry'\"), AttributeError(\"module 'mscs' has no attribute 'Registry'\"), AttributeError(\"module 'mscs' has no attribute 'Registry'\"), AttributeError(\"module 'mscs' has no attribute 'Registry'\"), AttributeError(\"module 'mscs' has no attribute 'Registry'\"), AttributeError(\"module 'mscs' has no attribute 'Registry'\"), AttributeError(\"module 'mscs' has no attribute 'Registry'\"), AttributeError(\"module 'mscs' has no attribute 'Registry'\"), AttributeError(\"module 'mscs' has no attribute 'Registry'\"), AttributeError(\"module 'mscs' has no attribute 'Registry'\"), AttributeError(\"module 'mscs' has no attribute 'Registry'\"), AttributeError(\"module 'mscs' has no attribute 'Registry'\"), AttributeError(\"module 'mscs' has no attribute 'Registry'\"), AttributeError(\"module 'mscs' has no attribute 'Registry'\"), AttributeError(\"module 'mscs' has no attribute 'Registry'\")]\nE       assert not [AttributeError(\"module 'mscs' has no attribute 'Registry'\"), AttributeError(\"module 'mscs' has no attribute 'Registry...teError(\"module 'mscs' has no attribute 'Registry'\"), AttributeError(\"module 'mscs' has no attribute 'Registry'\"), ...]\n\ntests\\test_fase2_juez.py:457: AssertionError\n=========================== short test summary info ===========================\nFAILED tests\\test_fase2_juez.py::test_f2_01_isolated_registries_across_all_apis\nFAILED tests\\test_fase2_juez.py::test_f2_01_unregister_alias_clear_copy_default_and_globals\nFAILED tests\\test_fase2_juez.py::test_f2_01_invalid_registry_raises_typeerror_before_stream_io\nFAILED tests\\test_fase2_juez.py::test_f2_01_concurrent_isolated_registries_16_threads\n4 failed, 29 deselected in 5.83s",
+        "duracion_s": 8.14,
+        "timeout": false
+      }
+    },
+    "F2_02_subclases_registradas_preservadas": {
+      "argv": [
+        "--repo",
+        "D:/msc_serial",
+        "--nombre",
+        "F2_02_subclases_registradas_preservadas",
+        "--retirar",
+        "src/mscs/_core.py",
+        "--retirar",
+        "src/mscs/__init__.py",
+        "--incluir",
+        "src",
+        "--incluir",
+        "tests",
+        "--tmp",
+        "D:/msc_serial/.forja/tmp-neg",
+        "--cmd",
+        "D:/msc_serial/.cache/audit-env-py313/Scripts/python.exe -m pytest tests/test_fase2_juez.py -k test_f2_02 -q",
+        "--espera",
+        "failed"
+      ],
+      "comando": "D:/msc_serial/.cache/audit-env-py313/Scripts/python.exe -m pytest tests/test_fase2_juez.py -k test_f2_02 -q",
+      "con_fix": {
+        "codigo_salida": 0,
+        "cola_salida": "....                                                                     [100%]\n4 passed, 29 deselected in 5.96s",
+        "duracion_s": 8.23,
+        "timeout": false
+      },
+      "cwd": "D:\\msc_serial",
+      "espera": "failed",
+      "huella_arbol": "ccffa7ab211264934107",
+      "motivo": "el oráculo enrojece al retirar el cambio",
+      "registrado_utc": "2026-11-30T14:47:03Z",
+      "resultado": "discrimina",
+      "retirado": [
+        "src/mscs/__init__.py",
+        "src/mscs/_core.py"
+      ],
+      "sin_fix": {
+        "codigo_salida": 1,
+        "cola_salida": "FFF.                                                                     [100%]\n================================== FAILURES ===================================\n_________________ test_f2_02_registered_namedtuple_and_cycle __________________\n\n    def test_f2_02_registered_namedtuple_and_cycle() -> None:\n>       reg = mscs.Registry()\n              ^^^^^^^^^^^^^\nE       AttributeError: module 'mscs' has no attribute 'Registry'. Did you mean: 'register'?\n\ntests\\test_fase2_juez.py:466: AttributeError\n______________ test_f2_02_registered_ordereddict_and_defaultdict ______________\n\n    def test_f2_02_registered_ordereddict_and_defaultdict() -> None:\n>       reg = mscs.Registry()\n              ^^^^^^^^^^^^^\nE       AttributeError: module 'mscs' has no attribute 'Registry'. Did you mean: 'register'?\n\ntests\\test_fase2_juez.py:488: AttributeError\n_______ test_f2_02_registered_builtin_subclasses_attrs_slots_and_cycles _______\n\n    def test_f2_02_registered_builtin_subclasses_attrs_slots_and_cycles() -> None:\n>       reg = mscs.Registry()\n              ^^^^^^^^^^^^^\nE       AttributeError: module 'mscs' has no attribute 'Registry'. Did you mean: 'register'?\n\ntests\\test_fase2_juez.py:546: AttributeError\n=========================== short test summary info ===========================\nFAILED tests\\test_fase2_juez.py::test_f2_02_registered_namedtuple_and_cycle\nFAILED tests\\test_fase2_juez.py::test_f2_02_registered_ordereddict_and_defaultdict\nFAILED tests\\test_fase2_juez.py::test_f2_02_registered_builtin_subclasses_attrs_slots_and_cycles\n3 failed, 1 passed, 29 deselected in 4.77s",
+        "duracion_s": 6.59,
+        "timeout": false
+      }
+    },
+    "F2_03_datetime_time_fold_y_zoneinfo": {
+      "argv": [
+        "--repo",
+        "D:/msc_serial",
+        "--nombre",
+        "F2_03_datetime_time_fold_y_zoneinfo",
+        "--retirar",
+        "src/mscs/_core.py",
+        "--retirar",
+        "src/mscs/__init__.py",
+        "--incluir",
+        "src",
+        "--incluir",
+        "tests",
+        "--tmp",
+        "D:/msc_serial/.forja/tmp-neg",
+        "--cmd",
+        "D:/msc_serial/.cache/audit-env-py313/Scripts/python.exe -m pytest tests/test_fase2_juez.py -k test_f2_03 -q",
+        "--espera",
+        "failed"
+      ],
+      "comando": "D:/msc_serial/.cache/audit-env-py313/Scripts/python.exe -m pytest tests/test_fase2_juez.py -k test_f2_03 -q",
+      "con_fix": {
+        "codigo_salida": 0,
+        "cola_salida": "............                                                             [100%]\n12 passed, 21 deselected in 4.26s",
+        "duracion_s": 6.0,
+        "timeout": false
+      },
+      "cwd": "D:\\msc_serial",
+      "espera": "failed",
+      "huella_arbol": "ccffa7ab211264934107",
+      "motivo": "el oráculo enrojece al retirar el cambio",
+      "registrado_utc": "2026-11-30T14:47:18Z",
+      "resultado": "discrimina",
+      "retirado": [
+        "src/mscs/__init__.py",
+        "src/mscs/_core.py"
+      ],
+      "sin_fix": {
+        "codigo_salida": 1,
+        "cola_salida": "        )\nE       AssertionError: F2_03_datetime_time_fold_y_zoneinfo: datetime fold=1 no preservo fold\nE       assert (datetime.datetime(2025, 11, 2, 1, 30) == datetime.datetime(2025, 11, 2, 1, 30, fold=1) and 0 == 1)\nE        +  where 0 = datetime.datetime(2025, 11, 2, 1, 30).fold\n\ntests\\test_fase2_juez.py:674: AssertionError\n_______________ test_f2_03_zoneinfo_hermetic_dst_fold_roundtrip _______________\n\ntmp_path = WindowsPath('C:/Users/Raul/AppData/Local/Temp/pytest-of-Raul/pytest-6111/test_f2_03_zoneinfo_hermetic_d0')\n\n    def test_f2_03_zoneinfo_hermetic_dst_fold_roundtrip(tmp_path: Path) -> None:\n        tz_dir = tmp_path / \"Test\"\n        tz_dir.mkdir(parents=True, exist_ok=True)\n        hdr = b\"TZif\" + b\"\\x00\" + b\"\\x00\" * 15 + struct.pack(\">6i\", 0, 0, 0, 2, 2, 8)\n        times = struct.pack(\">2i\", 1741503600, 1762063200)\n        tidx = bytes([0, 1])\n        ttinfo = struct.pack(\">iBB\", -14400, 1, 0) + struct.pack(\">iBB\", -18000, 0, 4)\n        abbr = b\"EDT\\x00EST\\x00\"\n        (tz_dir / \"DST\").write_bytes(hdr + times + tidx + ttinfo + abbr)\n    \n        prev_tzpath = list(zoneinfo.TZPATH)\n        zoneinfo.reset_tzpath([str(tmp_path)])\n        try:\n            dt0 = datetime(2025, 11, 2, 1, 30, fold=0, tzinfo=ZoneInfo(\"Test/DST\"))\n            dt1 = datetime(2025, 11, 2, 1, 30, fold=1, tzinfo=ZoneInfo(\"Test/DST\"))\n            r0, r1 = mscs.loads(mscs.dumps((dt0, dt1)))\n    \n>           assert isinstance(r0.tzinfo, ZoneInfo) and isinstance(r1.tzinfo, ZoneInfo), (\n                \"F2_03_datetime_time_fold_y_zoneinfo: tzinfo no es ZoneInfo tras round-trip\"\n            )\nE           AssertionError: F2_03_datetime_time_fold_y_zoneinfo: tzinfo no es ZoneInfo tras round-trip\nE           assert (False)\nE            +  where False = isinstance(datetime.timezone(datetime.timedelta(days=-1, seconds=72000)), ZoneInfo)\nE            +    where datetime.timezone(datetime.timedelta(days=-1, seconds=72000)) = datetime.datetime(2025, 11, 2, 1, 30, tzinfo=datetime.timezone(datetime.timedelta(days=-1, seconds=72000))).tzinfo\n\ntests\\test_fase2_juez.py:707: AssertionError\n=========================== short test summary info ===========================\nFAILED tests\\test_fase2_juez.py::test_f2_03_datetime_time_fold_and_wire_compat\nFAILED tests\\test_fase2_juez.py::test_f2_03_zoneinfo_hermetic_dst_fold_roundtrip\n2 failed, 10 passed, 21 deselected in 4.64s",
+        "duracion_s": 6.27,
+        "timeout": false
+      }
+    },
+    "F2_04_copy_presupuesto_hash_y_registry": {
+      "argv": [
+        "--repo",
+        "D:/msc_serial",
+        "--nombre",
+        "F2_04_copy_presupuesto_hash_y_registry",
+        "--retirar",
+        "src/mscs/_core.py",
+        "--retirar",
+        "src/mscs/__init__.py",
+        "--incluir",
+        "src",
+        "--incluir",
+        "tests",
+        "--tmp",
+        "D:/msc_serial/.forja/tmp-neg",
+        "--cmd",
+        "D:/msc_serial/.cache/audit-env-py313/Scripts/python.exe -m pytest tests/test_fase2_juez.py -k test_f2_04 -q",
+        "--espera",
+        "failed"
+      ],
+      "comando": "D:/msc_serial/.cache/audit-env-py313/Scripts/python.exe -m pytest tests/test_fase2_juez.py -k test_f2_04 -q",
+      "con_fix": {
+        "codigo_salida": 0,
+        "cola_salida": "..                                                                       [100%]\n2 passed, 31 deselected in 4.89s",
+        "duracion_s": 6.71,
+        "timeout": false
+      },
+      "cwd": "D:\\msc_serial",
+      "espera": "failed",
+      "huella_arbol": "ccffa7ab211264934107",
+      "motivo": "el oráculo enrojece al retirar el cambio",
+      "registrado_utc": "2026-11-30T14:47:34Z",
+      "resultado": "discrimina",
+      "retirado": [
+        "src/mscs/__init__.py",
+        "src/mscs/_core.py"
+      ],
+      "sin_fix": {
+        "codigo_salida": 1,
+        "cola_salida": "tests\\test_fase2_juez.py:782: \n_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _\nsrc\\mscs\\_core.py:2061: in copy\n    return loads(data, strict=False, max_size=len(data))\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nsrc\\mscs\\_core.py:1898: in loads\n    result = dec.assert_fully_resolved(dec.decode())\n                                       ^^^^^^^^^^^^\nsrc\\mscs\\_core.py:1021: in decode\n    return self._decode()\n           ^^^^^^^^^^^^^^\nsrc\\mscs\\_core.py:1478: in _decode\n    self._check_hash_work(item)\nsrc\\mscs\\_core.py:946: in _check_hash_work\n    check(frame[2], max(frame[3], len(stack)))\n_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _\n\ncost = 1048575, height = 19\n\n    def check(cost, height):\n        if cost > remaining or height > self.max_depth:\n>           raise MSCDecodeError(\n                f'Límite de hash excedido en {self._path_str()} '\n                f'(max_hash_work restante: {remaining}, max_depth: {self.max_depth})'\n            )\nE           mscs._core.MSCDecodeError: Límite de hash excedido en <root> (max_hash_work restante: 1000000, max_depth: 256)\n\nsrc\\mscs\\_core.py:929: MSCDecodeError\n_______________ test_f2_04_copy_respects_registry_and_max_depth _______________\n\n    def test_f2_04_copy_respects_registry_and_max_depth() -> None:\n>       reg = mscs.Registry()\n              ^^^^^^^^^^^^^\nE       AttributeError: module 'mscs' has no attribute 'Registry'. Did you mean: 'register'?\n\ntests\\test_fase2_juez.py:794: AttributeError\n=========================== short test summary info ===========================\nFAILED tests\\test_fase2_juez.py::test_f2_04_copy_bypasses_hash_work_budget_while_loads_enforces_it\nFAILED tests\\test_fase2_juez.py::test_f2_04_copy_respects_registry_and_max_depth\n2 failed, 31 deselected in 4.74s",
+        "duracion_s": 6.28,
+        "timeout": false
+      }
+    },
+    "F2_05_flags_v2_inspect_y_benchmark": {
+      "argv": [
+        "--repo",
+        "D:/msc_serial",
+        "--nombre",
+        "F2_05_flags_v2_inspect_y_benchmark",
+        "--retirar",
+        "src/mscs/_core.py",
+        "--retirar",
+        "src/mscs/__init__.py",
+        "--incluir",
+        "src",
+        "--incluir",
+        "tests",
+        "--tmp",
+        "D:/msc_serial/.forja/tmp-neg",
+        "--cmd",
+        "D:/msc_serial/.cache/audit-env-py313/Scripts/python.exe -m pytest tests/test_fase2_juez.py -k test_f2_05 -q",
+        "--espera",
+        "failed"
+      ],
+      "comando": "D:/msc_serial/.cache/audit-env-py313/Scripts/python.exe -m pytest tests/test_fase2_juez.py -k test_f2_05 -q",
+      "con_fix": {
+        "codigo_salida": 0,
+        "cola_salida": "..........                                                               [100%]\n10 passed, 23 deselected in 4.20s",
+        "duracion_s": 5.81,
+        "timeout": false
+      },
+      "cwd": "D:\\msc_serial",
+      "espera": "failed",
+      "huella_arbol": "ccffa7ab211264934107",
+      "motivo": "el oráculo enrojece al retirar el cambio",
+      "registrado_utc": "2026-11-30T14:47:50Z",
+      "resultado": "discrimina",
+      "retirado": [
+        "src/mscs/__init__.py",
+        "src/mscs/_core.py"
+      ],
+      "sin_fix": {
+        "codigo_salida": 1,
+        "cola_salida": "bad_rounds = 1.5\n\n    @pytest.mark.parametrize(\"bad_rounds\", [0, -1, True, 1.5])\n    def test_f2_05_benchmark_rejects_invalid_rounds(bad_rounds: Any) -> None:\n>       _assert_raises(\n            ValueError,\n            \"F2_05_flags_v2_inspect_y_benchmark\",\n            mscs.benchmark,\n            [1, 2],\n            rounds=bad_rounds,\n        )\n\ntests\\test_fase2_juez.py:879: \n_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _\ntests\\test_fase2_juez.py:200: in _assert_raises\n    fn(*args, **kwargs)\n_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _\n\nobj = [1, 2], rounds = 1.5\n\n    def benchmark(obj: Any, rounds: int = 100) -> dict:\n        \"\"\"Mide rendimiento de serialización/deserialización.\"\"\"\n        import time as _time\n    \n        # Encode\n        t0 = _time.perf_counter()\n>       for _ in range(rounds):\n                 ^^^^^^^^^^^^^\nE       TypeError: 'float' object cannot be interpreted as an integer\n\nsrc\\mscs\\_core.py:2106: TypeError\n=========================== short test summary info ===========================\nFAILED tests\\test_fase2_juez.py::test_f2_05_loads_rejects_reserved_and_combined_v2_flags[3]\nFAILED tests\\test_fase2_juez.py::test_f2_05_loads_rejects_reserved_and_combined_v2_flags[255]\nFAILED tests\\test_fase2_juez.py::test_f2_05_inspect_flags_views_and_invalid_packets\nFAILED tests\\test_fase2_juez.py::test_f2_05_benchmark_rejects_invalid_rounds[0]\nFAILED tests\\test_fase2_juez.py::test_f2_05_benchmark_rejects_invalid_rounds[-1]\nFAILED tests\\test_fase2_juez.py::test_f2_05_benchmark_rejects_invalid_rounds[True]\nFAILED tests\\test_fase2_juez.py::test_f2_05_benchmark_rejects_invalid_rounds[1.5]\n7 failed, 3 passed, 23 deselected in 5.22s",
+        "duracion_s": 6.81,
+        "timeout": false
+      }
+    },
+    "F2_06_exports_publicos_completos": {
+      "argv": [
+        "--repo",
+        "D:/msc_serial",
+        "--nombre",
+        "F2_06_exports_publicos_completos",
+        "--retirar",
+        "src/mscs/_core.py",
+        "--retirar",
+        "src/mscs/__init__.py",
+        "--incluir",
+        "src",
+        "--incluir",
+        "tests",
+        "--tmp",
+        "D:/msc_serial/.forja/tmp-neg",
+        "--cmd",
+        "D:/msc_serial/.cache/audit-env-py313/Scripts/python.exe -m pytest tests/test_fase2_juez.py -k test_f2_06 -q",
+        "--espera",
+        "failed"
+      ],
+      "comando": "D:/msc_serial/.cache/audit-env-py313/Scripts/python.exe -m pytest tests/test_fase2_juez.py -k test_f2_06 -q",
+      "con_fix": {
+        "codigo_salida": 0,
+        "cola_salida": ".                                                                        [100%]\n1 passed, 32 deselected in 4.77s",
+        "duracion_s": 6.37,
+        "timeout": false
+      },
+      "cwd": "D:\\msc_serial",
+      "espera": "failed",
+      "huella_arbol": "ccffa7ab211264934107",
+      "motivo": "el oráculo enrojece al retirar el cambio",
+      "registrado_utc": "2026-11-30T14:48:06Z",
+      "resultado": "discrimina",
+      "retirado": [
+        "src/mscs/__init__.py",
+        "src/mscs/_core.py"
+      ],
+      "sin_fix": {
+        "codigo_salida": 1,
+        "cola_salida": "F                                                                        [100%]\n================================== FAILURES ===================================\n____________________ test_f2_06_public_exports_and_version ____________________\n\n    def test_f2_06_public_exports_and_version() -> None:\n        expected_symbols = (\n            \"Registry\",\n            \"unregister\",\n            \"clear_registry\",\n            \"list_registered\",\n            \"MAGIC\",\n            \"VERSION\",\n            \"MAX_DEPTH\",\n            \"MAX_SIZE\",\n            \"MAX_COMPRESSED\",\n            \"MAX_COLLECTION\",\n            \"MAX_STRING\",\n            \"MAX_INT_BYTES\",\n            \"MAX_HASH_WORK\",\n            \"MAX_NDARRAY_DIMS\",\n            \"MAX_DIM_DIGITS\",\n            \"MAX_CLASS_PATH\",\n        )\n    \n        for sym in expected_symbols:\n>           assert sym in mscs.__all__, (\n                f\"F2_06_exports_publicos_completos: {sym} falta en mscs.__all__\"\n            )\nE           AssertionError: F2_06_exports_publicos_completos: Registry falta en mscs.__all__\nE           assert 'Registry' in ['__version__', 'dump', 'load', 'dumps', 'loads', 'dump_compressed', ...]\nE            +  where ['__version__', 'dump', 'load', 'dumps', 'loads', 'dump_compressed', ...] = mscs.__all__\n\ntests\\test_fase2_juez.py:914: AssertionError\n=========================== short test summary info ===========================\nFAILED tests\\test_fase2_juez.py::test_f2_06_public_exports_and_version - Asse...\n1 failed, 32 deselected in 4.59s",
+        "duracion_s": 6.48,
+        "timeout": false
+      }
+    }
+  },
+  "schema_version": 2
+}

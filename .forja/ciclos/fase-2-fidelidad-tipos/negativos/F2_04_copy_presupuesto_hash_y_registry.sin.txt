@@ -1,0 +1,68 @@
+FF                                                                       [100%]
+================================== FAILURES ===================================
+______ test_f2_04_copy_bypasses_hash_work_budget_while_loads_enforces_it ______
+
+    def test_f2_04_copy_bypasses_hash_work_budget_while_loads_enforces_it() -> None:
+        v: tuple[Any, ...] = (0, 0)
+        for _ in range(20):
+            v = (v, v)
+    
+        set_obj = {v, 1}
+        dict_obj = {v: 1}
+    
+        _assert_raises(
+            mscs.MSCDecodeError,
+            "F2_04_copy_presupuesto_hash_y_registry",
+            mscs.loads,
+            mscs.dumps(set_obj),
+        )
+        _assert_raises(
+            mscs.MSCDecodeError,
+            "F2_04_copy_presupuesto_hash_y_registry",
+            mscs.loads,
+            mscs.dumps(dict_obj),
+        )
+    
+>       copied_set = mscs.copy(set_obj)
+                     ^^^^^^^^^^^^^^^^^^
+
+tests\test_fase2_juez.py:782: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+src\mscs\_core.py:2061: in copy
+    return loads(data, strict=False, max_size=len(data))
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src\mscs\_core.py:1898: in loads
+    result = dec.assert_fully_resolved(dec.decode())
+                                       ^^^^^^^^^^^^
+src\mscs\_core.py:1021: in decode
+    return self._decode()
+           ^^^^^^^^^^^^^^
+src\mscs\_core.py:1478: in _decode
+    self._check_hash_work(item)
+src\mscs\_core.py:946: in _check_hash_work
+    check(frame[2], max(frame[3], len(stack)))
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+cost = 1048575, height = 19
+
+    def check(cost, height):
+        if cost > remaining or height > self.max_depth:
+>           raise MSCDecodeError(
+                f'Límite de hash excedido en {self._path_str()} '
+                f'(max_hash_work restante: {remaining}, max_depth: {self.max_depth})'
+            )
+E           mscs._core.MSCDecodeError: Límite de hash excedido en <root> (max_hash_work restante: 1000000, max_depth: 256)
+
+src\mscs\_core.py:929: MSCDecodeError
+_______________ test_f2_04_copy_respects_registry_and_max_depth _______________
+
+    def test_f2_04_copy_respects_registry_and_max_depth() -> None:
+>       reg = mscs.Registry()
+              ^^^^^^^^^^^^^
+E       AttributeError: module 'mscs' has no attribute 'Registry'. Did you mean: 'register'?
+
+tests\test_fase2_juez.py:794: AttributeError
+=========================== short test summary info ===========================
+FAILED tests\test_fase2_juez.py::test_f2_04_copy_bypasses_hash_work_budget_while_loads_enforces_it
+FAILED tests\test_fase2_juez.py::test_f2_04_copy_respects_registry_and_max_depth
+2 failed, 31 deselected in 4.74s

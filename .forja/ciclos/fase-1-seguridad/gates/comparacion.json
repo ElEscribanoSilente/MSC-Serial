@@ -1,0 +1,85 @@
+{
+  "antes": "baseline",
+  "argv": [
+    "comparar",
+    "--repo",
+    "D:/msc_serial"
+  ],
+  "caducos": [],
+  "cwd": "D:\\msc_serial",
+  "despues": "final",
+  "deuda_preexistente": false,
+  "gates": {
+    "G0": {
+      "avisos": [],
+      "comando": "python scripts/check_release.py --tag v2.6.1",
+      "comando_igual": true,
+      "comparacion": "por_identificador",
+      "estado": "pass",
+      "fallos_nuevos": [],
+      "fallos_persistentes": [],
+      "fallos_resueltos": [],
+      "huella_rutas": "3978a96846f96a13e2ed",
+      "rutas": [
+        "src/",
+        "scripts/check_release.py"
+      ],
+      "tests": {}
+    },
+    "G1": {
+      "avisos": [],
+      "comando": "python -m ruff check --isolated --select E9,F,B,PLE src/mscs/_core.py",
+      "comando_igual": true,
+      "comparacion": "por_identificador",
+      "estado": "pass",
+      "fallos_nuevos": [],
+      "fallos_persistentes": [],
+      "fallos_resueltos": [
+        "src/mscs/_core.py::B007::Loop control variable `name` not used within loop body",
+        "src/mscs/_core.py::F541::[*] f-string without any placeholders"
+      ],
+      "huella_rutas": "8bd6d88f521ca62467c8",
+      "rutas": [
+        "src/mscs/_core.py"
+      ],
+      "tests": {}
+    },
+    "G3:pytest": {
+      "avisos": [],
+      "comando": "python -m pytest -q",
+      "comando_igual": true,
+      "comparacion": "por_identificador",
+      "estado": "pass",
+      "fallos_nuevos": [],
+      "fallos_persistentes": [],
+      "fallos_resueltos": [],
+      "huella_rutas": "7de082b7f9899ac7465c",
+      "rutas": [
+        "src/",
+        "tests/"
+      ],
+      "tests": {
+        "pasaron": 554
+      }
+    },
+    "G3:security_audit": {
+      "avisos": [],
+      "comando": "python tests/security_audit.py",
+      "comando_igual": true,
+      "comparacion": "por_identificador",
+      "estado": "pass",
+      "fallos_nuevos": [],
+      "fallos_persistentes": [],
+      "fallos_resueltos": [],
+      "huella_rutas": "a4ed8e9d89ee8e7e1a01",
+      "rutas": [
+        "src/",
+        "tests/security_audit.py"
+      ],
+      "tests": {}
+    }
+  },
+  "huella_arbol": "56e0e5fa2dd8c3348663",
+  "regresion": false,
+  "schema_version": 2
+}

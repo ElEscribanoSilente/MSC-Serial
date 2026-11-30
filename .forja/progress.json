@@ -1,49 +1,26 @@
 {
   "allowed_paths": [
-    "src/mscs/_core.py",
-    "tests/test_fase1_*.py"
+    "CHANGELOG.md"
   ],
   "baseline": [],
-  "ciclo": "fase-1-seguridad",
+  "ciclo": "changelog-pre-fase3",
   "criteria": [],
   "decisions": [
-    "H-01: doble contador _pending_objs y _pending_deep_objs preserva ciclos hermanos legitimos y bloquea contenedores pendientes en __setstate__",
-    "H-02: _hash_unsafe_objs bloquea hashing nativo de tuplas y frozensets con ancestro incompleto activo",
-    "H-03: memo del encoder por id(obj) con retencion de vivos y ordenamiento binario determinista en sets de escalares simples sin repr()",
-    "H-04: conteo C meta.count('|') previo a split y validacion estricta ASCII de dimensiones",
-    "H-05: cascada _contains_pending/_collect_pending_refs y _resolve_ref iterativos sin RecursionError",
-    "H-06: validacion fail-fast de limites, compresslevel y normalizacion de buffer en validacion HMAC",
-    "H-07: deteccion de colision tras resolver claves diferidas en dict y exigencia de claves str en estado dict de _OBJ"
+    "Prepending ## [2.7.0] above ## [2.6.1] preserves check_release.py --tag v2.6.1 before Fase 3 version bump",
+    "Pure CRLF line endings preserved in CHANGELOG.md"
   ],
-  "en_vuelo": [],
   "evidencia": [
     ".forja/gates/comparacion.json",
+    ".forja/alcance_verificacion.json",
     ".forja/oraculo.json",
-    ".forja/negativo.json",
-    ".forja/reportes/revisor-1.json",
-    ".forja/maestranza/fase1/banco_0.json"
+    ".forja/maestranza/changelog/banco_0.json",
+    ".forja/maestranza/cierre.json"
   ],
-  "last_updated_utc": "2026-11-30T13:01:34Z",
-  "next_step": "Fase 1 cerrada y certificada; esperando confirmacion del usuario para iniciar Fase 2 (v2.7.0)",
-  "oraculos_prometidos": [
-    "H01_pending_no_escapa",
-    "H02_hash_inmutable_en_ventana",
-    "H03_encoder_id_y_set_sin_repr",
-    "H04_meta_split_y_shape_estricto",
-    "H05_cascada_iterativa_sin_recursion_error",
-    "H06_validacion_parametros_api",
-    "H07_dict_clobber_y_obj_claves_str"
-  ],
+  "last_updated_utc": "2026-11-30T16:15:31Z",
+  "next_step": "CHANGELOG.md actualizado y certificado; listo para iniciar Fase 3 (v2.7.0)",
   "preexisting_changes": [],
-  "risk": "R3",
+  "risk": "R1",
   "schema_version": 1,
-  "sellos": [
-    {
-      "archivo": ".forja/PRERREGISTRO.md",
-      "sha256": "19af117aad854d5cb46e6e5653ff680bc330d448bcc0ab043186b05134d04bad",
-      "utc": "2026-11-30T12:07:04Z"
-    }
-  ],
-  "task": "Fase 1: Blindaje R3 de seguridad e integridad en mscs._core (H-01 a H-07)",
+  "task": "Actualizar CHANGELOG.md con los cambios certificados de Fase 1 y Fase 2 previo a Fase 3 (v2.7.0)",
   "veredicto": "COMPLETA"
 }

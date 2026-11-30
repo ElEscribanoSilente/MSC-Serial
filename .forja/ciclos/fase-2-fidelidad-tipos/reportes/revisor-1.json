@@ -1,0 +1,86 @@
+{
+  "schema_version": 1,
+  "veredicto": "aprobar",
+  "independencia": "contextual",
+  "huella_revisada": "ccffa7ab211264934107",
+  "ronda": 1,
+  "dimensiones": [
+    {
+      "dimension": "correccion",
+      "juicio": "ok",
+      "evidencia": "Los 6 criterios de .forja/PRERREGISTRO.md (F2_01..F2_06) quedan cubiertos en src/mscs/_core.py y src/mscs/__init__.py; pytest -W error -q pasa 635/635 tests, mypy --strict pasa 0 errores, ruff pasa 0 errores y check_release.py --tag v2.6.1 pasa."
+    },
+    {
+      "dimension": "regresiones",
+      "juicio": "ok",
+      "evidencia": "Compatibilidad wire v1/v2 y byte a byte en datetime/time con fold=0 sin ZoneInfo verificada (src/mscs/_core.py:420-430, tests/test_fase2_juez.py:648-660); subclases no registradas conservan decodificación base; _registry/_registry_lock apuntan a _default_registry (src/mscs/_core.py:590-592); 635 tests existentes y nuevos en verde."
+    },
+    {
+      "dimension": "errores",
+      "juicio": "ok",
+      "evidencia": "_validate_registry valida Registry|None con TypeError antes de leer/escribir streams en las 7 APIs (src/mscs/_core.py:595-602, 2432, 2489, 2617, 2635, 2657, 2697, 2788); benchmark exige type(rounds) is int and rounds >= 1 con ValueError (2875-2876); _parse_temporal_meta y flags v2 fallan cerrado con MSCDecodeError."
+    },
+    {
+      "dimension": "seguridad",
+      "juicio": "ok",
+      "evidencia": "tests/security_audit.py pasa 80/80 controles (0 fallos/bugs; test_path_null endurecido a test_reject); _RE_TZ_KEY bloquea traversal/longitud >128 en ZoneInfo (src/mscs/_core.py:415-456); _check_hash_work cubre subclases tuple/frozenset con hash builtin (1278-1285); _apply_obj_extra evita setattr sobre clave '__dict__' (1639-1657); defaultdict exige _SAFE_DEFAULT_FACTORIES o clase registrada incluso con strict=False (1850-1861); flags v2 reservados y 0x03 rechazados en loads() e inspect()."
+    },
+    {
+      "dimension": "concurrencia",
+      "juicio": "ok",
+      "evidencia": "Registry protege todas sus operaciones con threading.RLock (src/mscs/_core.py:471-587), con copias atómicas en copy() y Registry(copy_default=True); test_f2_01_concurrent_isolated_registries_16_threads (16 hilos x 25 rondas) pasa sin errores."
+    },
+    {
+      "dimension": "eficiencia",
+      "juicio": "ok",
+      "evidencia": "Despacho rápido por type(obj) not in _EXACT_WIRE_TYPES (src/mscs/_core.py:968-976) evita consultar el lock del registro en tipos nativos; inspect() usa memoryview sin copias del payload completo (2814-2868); copy() usa max_hash_work=sys.maxsize manteniendo max_depth y max_size=len(data) (2795-2802)."
+    },
+    {
+      "dimension": "mantenibilidad",
+      "juicio": "ok",
+      "evidencia": "Refactorización de _OBJ en _encode_obj, _decode_obj, _decode_immutable_subclass, _decode_mutable_subclass, _apply_obj_extra y helpers _defer_seq_slot/_defer_dict_slot; mypy --strict sin errores (0 # type: ignore y 0 # noqa en src/); finales de línea preservados (CRLF en src/mscs/_core.py y tests/test_mscs.py, LF en el resto)."
+    },
+    {
+      "dimension": "oraculo",
+      "juicio": "hallazgos",
+      "evidencia": "Las 14 justificaciones y la re-legislación de .forja/oraculo.json son verídicas y verificadas en el diff; los 9 raise_eliminado en src/mscs/_core.py son reubicaciones por refactor a Registry.resolve/_encode_obj/_decode_obj; los 12 supresion_lint están confinados a tests/test_fase2_juez.py; los 6 criterios de .forja/negativo.json discriminan. Hallazgo menor no bloqueante: _RegDefaultFactory en tests/test_fase2_probador.py:188,307 queda sin ejercitar en un round-trip de defaultdict(_RegDefaultFactory)."
+    }
+  ],
+  "objecion_mas_fuerte": {
+    "descripcion": "En _Decoder._decode_mutable_subclass para subclases de dict con pares pendientes (src/mscs/_core.py:1880-1895), _finalize_dict ignora su parámetro _val y asume que items[idx] ya fue reemplazado en sitio antes de invocar _populate_dict_subclass.",
+    "valoracion": "No bloquea: cuando pair es una tupla pendiente dentro de state['__items__'] (decoded vía tag _LIST), _LIST registra _defer_seq_slot(item, list.__setitem__, res_list, i) antes de que _decode_mutable_subclass registre _finalize_dict sobre el mismo ref_id (src/mscs/_core.py:2223-2224), y _resolve_ref ejecuta _fixups[rid] en orden FIFO de registro; si un payload forjado envía una lista [k, _Pending] en lugar de tupla, _populate_dict_subclass inserta _Pending y assert_fully_resolved rechaza el payload (verificado en test_obj_ordered_dict_cycles_preserve_key_order_with_pending_tuples y test_obj_attack_dict_subclasses_malformed_and_unsafe_factory)."
+  },
+  "hallazgos": [
+    {
+      "severidad": "menor",
+      "descripcion": "Mejora opcional del oráculo: tests/test_fase2_probador.py define y registra _RegDefaultFactory pero no ejecuta un round-trip de defaultdict(_RegDefaultFactory) para cubrir directamente la rama de default_factory personalizada registrada en src/mscs/_core.py:878,1852-1861 (aunque la lógica fue verificada por inspección).",
+      "evidencia": "tests/test_fase2_probador.py:188-190,307"
+    }
+  ],
+  "verificaciones_ejecutadas": [
+    {
+      "comando": "D:/msc_serial/.cache/audit-env-py313/Scripts/python.exe -m pytest -W error -q",
+      "resultado": "pass"
+    },
+    {
+      "comando": "D:/msc_serial/.cache/audit-env-py313/Scripts/python.exe tests/security_audit.py",
+      "resultado": "pass"
+    },
+    {
+      "comando": "C:/Users/Raul/AppData/Roaming/Python/Python313/Scripts/mypy.exe --strict --ignore-missing-imports --no-site-packages src",
+      "resultado": "pass"
+    },
+    {
+      "comando": "C:/Users/Raul/AppData/Roaming/Python/Python313/Scripts/ruff.exe check --isolated --no-cache --select E9,F,B,PLE src tests scripts",
+      "resultado": "pass"
+    },
+    {
+      "comando": "C:/Users/Raul/AppData/Roaming/Python/Python313/Scripts/ruff.exe check --isolated --no-cache src tests scripts",
+      "resultado": "pass"
+    },
+    {
+      "comando": "python scripts/check_release.py --tag v2.6.1",
+      "resultado": "pass"
+    }
+  ]
+}
