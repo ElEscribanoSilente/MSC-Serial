@@ -1,0 +1,182 @@
+{
+  "antes": "baseline",
+  "argv": [
+    "comparar",
+    "--repo",
+    "D:\\msc_serial",
+    "--antes",
+    "baseline",
+    "--despues",
+    "final"
+  ],
+  "caducos": [],
+  "cwd": "D:\\msc_serial",
+  "despues": "final",
+  "deuda_preexistente": false,
+  "gates": {
+    "G0": {
+      "avisos": [],
+      "comando": "python scripts/check_release.py --tag v2.6.1",
+      "comando_igual": true,
+      "comparacion": "por_identificador",
+      "estado": "pass",
+      "fallos_nuevos": [],
+      "fallos_persistentes": [],
+      "fallos_resueltos": [],
+      "huella_rutas": "c347ff16c03eb3783e7a",
+      "rutas": [
+        "src/",
+        "scripts/check_release.py"
+      ],
+      "tests": {}
+    },
+    "G1": {
+      "avisos": [],
+      "comando": "C:/Users/Raul/AppData/Roaming/Python/Python313/Scripts/ruff.exe check --isolated --no-cache src tests scripts",
+      "comando_igual": true,
+      "comparacion": "por_identificador",
+      "estado": "pass",
+      "fallos_nuevos": [],
+      "fallos_persistentes": [],
+      "fallos_resueltos": [
+        "src/mscs/__init__.py::F401::`mscs._core.MAGIC` imported but unused; consider removing, adding to `__all__`, ",
+        "src/mscs/__init__.py::F401::`mscs._core.MAX_COLLECTION` imported but unused; consider removing, adding to `_",
+        "src/mscs/__init__.py::F401::`mscs._core.MAX_COMPRESSED` imported but unused; consider removing, adding to `_",
+        "src/mscs/__init__.py::F401::`mscs._core.MAX_DEPTH` imported but unused; consider removing, adding to `__all_",
+        "src/mscs/__init__.py::F401::`mscs._core.MAX_SIZE` imported but unused; consider removing, adding to `__all__",
+        "src/mscs/__init__.py::F401::`mscs._core.MAX_STRING` imported but unused; consider removing, adding to `__all",
+        "src/mscs/__init__.py::F401::`mscs._core.VERSION` imported but unused; consider removing, adding to `__all__`",
+        "src/mscs/_core.py::E402::Module level import not at top of file",
+        "tests/benchmark.py::F401::[*] `pathlib.Path` imported but unused",
+        "tests/benchmark.py::F401::[*] `struct` imported but unused",
+        "tests/benchmark.py::F401::[*] `zlib` imported but unused",
+        "tests/security_audit.py::F401::[*] `mscs._core.MAX_DEPTH` imported but unused",
+        "tests/security_audit.py::F401::[*] `mscs._core._BOOL` imported but unused",
+        "tests/security_audit.py::F401::[*] `mscs._core._COMPLEX` imported but unused",
+        "tests/security_audit.py::F401::[*] `mscs._core._Encoder` imported but unused",
+        "tests/security_audit.py::F401::[*] `mscs._core._FLOAT` imported but unused",
+        "tests/security_audit.py::F401::[*] `mscs._core._FROZENSET` imported but unused",
+        "tests/security_audit.py::F401::[*] `mscs._core._TUPLE` imported but unused",
+        "tests/security_audit.py::F401::[*] `mscs._core._UUID` imported but unused",
+        "tests/security_audit.py::F401::[*] `pathlib` imported but unused",
+        "tests/test_audit_repairs.py::E702::Multiple statements on one line (semicolon)",
+        "tests/test_mscs.py::E401::[*] Multiple imports on one line",
+        "tests/test_mscs.py::E702::Multiple statements on one line (semicolon)",
+        "tests/test_mscs.py::F401::[*] `mscs._core.MAX_COMPRESSED` imported but unused",
+        "tests/test_mscs.py::F401::[*] `mscs._core.MAX_DEPTH` imported but unused",
+        "tests/test_mscs.py::F401::[*] `mscs._core._BOOL` imported but unused",
+        "tests/test_mscs.py::F401::[*] `mscs._core._BYTEARRAY` imported but unused",
+        "tests/test_mscs.py::F401::[*] `mscs._core._COMPLEX` imported but unused",
+        "tests/test_mscs.py::F401::[*] `mscs._core._FLOAT` imported but unused",
+        "tests/test_mscs.py::F401::[*] `mscs._core._UUID` imported but unused",
+        "tests/test_mscs.py::F401::[*] `pathlib.PurePosixPath` imported but unused"
+      ],
+      "huella_rutas": "c0b5d2e6511598de0a5e",
+      "rutas": [
+        "src/",
+        "tests/",
+        "scripts/"
+      ],
+      "tests": {}
+    },
+    "G2": {
+      "avisos": [],
+      "comando": "C:/Users/Raul/AppData/Roaming/Python/Python313/Scripts/mypy.exe --strict --ignore-missing-imports --no-site-packages src",
+      "comando_igual": true,
+      "comparacion": "por_identificador",
+      "estado": "pass",
+      "fallos_nuevos": [],
+      "fallos_persistentes": [],
+      "fallos_resueltos": [
+        "src/mscs/_core.py::error::\"Callable[[object], Any]\" has no attribute \"__func__\" [attr-defined]",
+        "src/mscs/_core.py::error::\"list[Any]\" has no attribute \"add\"; maybe \"append\" or \"extend\"? [attr-defined]",
+        "src/mscs/_core.py::error::\"tuple[Any, ...]\" has no attribute \"requires_grad_\" [attr-defined]",
+        "src/mscs/_core.py::error::Argument 1 to \"_set_dict_item\" of \"_Decoder\" has incompatible type \"list[Any]\"; ",
+        "src/mscs/_core.py::error::Call to untyped function \"_fill_slot\" in typed context [no-untyped-call]",
+        "src/mscs/_core.py::error::Call to untyped function \"check\" in typed context [no-untyped-call]",
+        "src/mscs/_core.py::error::Call to untyped function \"known\" in typed context [no-untyped-call]",
+        "src/mscs/_core.py::error::Function is missing a return type annotation [no-untyped-def]",
+        "src/mscs/_core.py::error::Function is missing a type annotation [no-untyped-def]",
+        "src/mscs/_core.py::error::Function is missing a type annotation for one or more arguments [no-untyped-def]",
+        "src/mscs/_core.py::error::Incompatible types in assignment (expression has type \"deque[Never]\", variable h",
+        "src/mscs/_core.py::error::Incompatible types in assignment (expression has type \"dict[Never, Never]\", vari",
+        "src/mscs/_core.py::error::Incompatible types in assignment (expression has type \"frozenset[Any]\", variable",
+        "src/mscs/_core.py::error::Incompatible types in assignment (expression has type \"set[Never]\", variable has",
+        "src/mscs/_core.py::error::Incompatible types in assignment (expression has type \"str\", target has type \"in",
+        "src/mscs/_core.py::error::Missing type parameters for generic type \"List\" [type-arg]",
+        "src/mscs/_core.py::error::Missing type parameters for generic type \"Type\" [type-arg]",
+        "src/mscs/_core.py::error::Missing type parameters for generic type \"deque\" [type-arg]",
+        "src/mscs/_core.py::error::Missing type parameters for generic type \"dict\" [type-arg]",
+        "src/mscs/_core.py::error::Missing type parameters for generic type \"list\" [type-arg]",
+        "src/mscs/_core.py::error::Missing type parameters for generic type \"tuple\" [type-arg]",
+        "src/mscs/_core.py::error::Need type annotation for \"children\" (hint: \"children: list[<type>] = ...\") [var-",
+        "src/mscs/_core.py::error::Need type annotation for \"result\" (hint: \"result: list[<type>] = ...\") [var-anno",
+        "src/mscs/_core.py::error::No overload variant of \"__new__\" of \"type\" matches argument type \"type[Any]\" [ca",
+        "src/mscs/_core.py::error::Returning Any from function declared to return \"int\" [no-any-return]"
+      ],
+      "huella_rutas": "fec493d7792d00163d78",
+      "rutas": [
+        "src/"
+      ],
+      "tests": {}
+    },
+    "G3:fuzz_warnings": {
+      "avisos": [],
+      "comando": "D:/msc_serial/.cache/audit-env-py313/Scripts/python.exe -m pytest tests/test_fuzz.py -W error -q",
+      "comando_igual": true,
+      "comparacion": "por_identificador",
+      "estado": "pass",
+      "fallos_nuevos": [],
+      "fallos_persistentes": [],
+      "fallos_resueltos": [
+        "tests/test_fuzz.py::TestHMACFuzz::test_hmac_roundtrip",
+        "tests/test_fuzz.py::TestRoundtripFuzz::test_roundtrip_no_crash"
+      ],
+      "huella_rutas": "718771b3e952d5cbc9ca",
+      "rutas": [
+        "src/",
+        "tests/test_fuzz.py"
+      ],
+      "tests": {
+        "pasaron": 18
+      }
+    },
+    "G3:pytest": {
+      "avisos": [],
+      "comando": "D:/msc_serial/.cache/audit-env-py313/Scripts/python.exe -m pytest -q",
+      "comando_igual": true,
+      "comparacion": "por_identificador",
+      "estado": "pass",
+      "fallos_nuevos": [],
+      "fallos_persistentes": [],
+      "fallos_resueltos": [],
+      "huella_rutas": "a5d9bfdc098eb8bb7e89",
+      "rutas": [
+        "src/",
+        "tests/"
+      ],
+      "tests": {
+        "pasaron": 635
+      }
+    },
+    "G3:security_audit": {
+      "avisos": [],
+      "comando": "D:/msc_serial/.cache/audit-env-py313/Scripts/python.exe tests/security_audit.py",
+      "comando_igual": true,
+      "comparacion": "por_identificador",
+      "estado": "pass",
+      "fallos_nuevos": [],
+      "fallos_persistentes": [],
+      "fallos_resueltos": [],
+      "huella_rutas": "f0feb78fce5abbb0c4e5",
+      "rutas": [
+        "src/",
+        "tests/security_audit.py"
+      ],
+      "tests": {}
+    }
+  },
+  "huella_arbol": "ccffa7ab211264934107",
+  "regresion": false,
+  "schema_version": 2
+}

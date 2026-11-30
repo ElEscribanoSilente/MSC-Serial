@@ -25,8 +25,15 @@ from mscs._core import MAGIC, VERSION, MAX_INT_BYTES
 json_primitives = st.one_of(
     st.none(),
     st.booleans(),
-    st.integers(min_value=-(2 ** (MAX_INT_BYTES * 8 - 1)) + 1,
-                max_value=2 ** (MAX_INT_BYTES * 8 - 1) - 1),
+    st.one_of(
+        st.integers(min_value=-10**18, max_value=10**18),
+        st.builds(
+            int.from_bytes,
+            st.binary(min_size=1, max_size=MAX_INT_BYTES),
+            st.just("little"),
+            signed=st.just(True),
+        ),
+    ),
     st.floats(allow_nan=True, allow_infinity=True),
     st.text(max_size=1000),
     st.binary(max_size=1000),
@@ -131,7 +138,7 @@ class TestAdversarialFuzz:
                              b'\x0A', b'\x0B', b'\x0C', b'\x0D', b'\x0E',
                              b'\x0F', b'\x10', b'\x11', b'\x12', b'\x13',
                              b'\x14', b'\x15', b'\x16', b'\x17', b'\x18',
-                             b'\x19', b'\xFF']),
+                             b'\x19', b'\x1A', b'\xFF']),
         suffix=st.binary(min_size=0, max_size=200)
     )
     @settings(max_examples=500)

@@ -1,39 +1,29 @@
 {
   "archivos": {
-    "src/mscs/_core.py": "propio_en_alcance",
-    "tests/test_fase1_juez.py": "propio_en_alcance",
-    "tests/test_fase1_probador.py": "propio_en_alcance"
+    "CHANGELOG.md": "propio_en_alcance",
+    "src/mscs/__init__.py": "preexistente_intacto",
+    "src/mscs/_core.py": "preexistente_intacto",
+    "tests/benchmark.py": "preexistente_intacto",
+    "tests/security_audit.py": "preexistente_intacto",
+    "tests/test_audit_repairs.py": "preexistente_intacto",
+    "tests/test_fase2_juez.py": "preexistente_intacto",
+    "tests/test_fase2_probador.py": "preexistente_intacto",
+    "tests/test_fuzz.py": "preexistente_intacto",
+    "tests/test_mscs.py": "preexistente_intacto"
   },
   "argv": [
     "verificar",
     "--repo",
-    "D:/msc_serial",
-    "--reporte",
-    "D:/msc_serial/.forja/reportes/juez-1.json",
-    "--reporte",
-    "D:/msc_serial/.forja/reportes/implementador-1.json",
-    "--reporte",
-    "D:/msc_serial/.forja/reportes/implementador-2.json",
-    "--reporte",
-    "D:/msc_serial/.forja/reportes/implementador-3.json",
-    "--reporte",
-    "D:/msc_serial/.forja/reportes/probador-1.json"
+    "D:/msc_serial"
   ],
   "cambios_propios": [
-    "src/mscs/_core.py",
-    "tests/test_fase1_juez.py",
-    "tests/test_fase1_probador.py"
+    "CHANGELOG.md"
   ],
   "cwd": "D:\\msc_serial",
   "declarados_sin_cambio": [],
   "enmiendas": [],
-  "hallazgos": [
-    {
-      "detalle": "src/mscs/_core.py",
-      "tipo": "colision_de_escritores"
-    }
-  ],
-  "huella_arbol": "56e0e5fa2dd8c3348663",
+  "hallazgos": [],
+  "huella_arbol": "440badb1d9928f8c19b9",
   "no_declarados": [],
   "schema_version": 2,
   "violaciones": 0

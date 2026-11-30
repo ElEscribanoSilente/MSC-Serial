@@ -1,0 +1,143 @@
+{
+  "argumentos": {
+    "autoriza": "",
+    "justificar": [
+      "excepcion_tragada@src/mscs/_core.py:1162=Un slot sin asignar en __slots__ lanza AttributeError al leerlo con object.__getattribute__; se omite el slot sin asignar igual que hasattr(node, slot)"
+    ],
+    "relegislar": []
+  },
+  "argv": [
+    "--repo",
+    "D:\\msc_serial",
+    "--reusar"
+  ],
+  "asserts": {
+    "anadidos": 122,
+    "eliminados": 0,
+    "modificados": 0
+  },
+  "config_tocada": [],
+  "cwd": "D:\\msc_serial",
+  "diff": {
+    "fuente": "base",
+    "sin_base": []
+  },
+  "hallazgos": [
+    {
+      "evidencia": "src/mscs/_core.py:848",
+      "justificacion": null,
+      "lado": "antes",
+      "linea": "raise ValueError('max_hash_work debe ser un entero no negativo')",
+      "severidad": "revisar",
+      "tipo": "raise_eliminado"
+    },
+    {
+      "evidencia": "src/mscs/_core.py:1162",
+      "justificacion": "Un slot sin asignar en __slots__ lanza AttributeError al leerlo con object.__getattribute__; se omite el slot sin asignar igual que hasattr(node, slot)",
+      "linea": "except AttributeError: ⏎ pass",
+      "severidad": "sospechoso",
+      "tipo": "excepcion_tragada"
+    },
+    {
+      "evidencia": "tests/test_fase1_juez.py:62",
+      "justificacion": null,
+      "linea": "for elem in v:  # type: ignore[attr-defined]",
+      "severidad": "revisar",
+      "tipo": "supresion_lint"
+    },
+    {
+      "evidencia": "tests/test_fase1_juez.py:64",
+      "justificacion": null,
+      "linea": "object.__setattr__(self, k, tuple(v))  # type: ignore[arg-type]",
+      "severidad": "revisar",
+      "tipo": "supresion_lint"
+    },
+    {
+      "evidencia": "tests/test_fase1_juez.py:80",
+      "justificacion": null,
+      "linea": "for elem in v:  # type: ignore[attr-defined]",
+      "severidad": "revisar",
+      "tipo": "supresion_lint"
+    },
+    {
+      "evidencia": "tests/test_fase1_juez.py:82",
+      "justificacion": null,
+      "linea": "self._items = tuple(v)  # type: ignore[arg-type]",
+      "severidad": "revisar",
+      "tipo": "supresion_lint"
+    },
+    {
+      "evidencia": "tests/test_fase1_probador.py:99",
+      "justificacion": null,
+      "linea": "for elem in v:  # type: ignore[attr-defined]",
+      "severidad": "revisar",
+      "tipo": "supresion_lint"
+    },
+    {
+      "evidencia": "tests/test_fase1_probador.py:105",
+      "justificacion": null,
+      "linea": "for mk, mv in v.items():  # type: ignore[attr-defined]",
+      "severidad": "revisar",
+      "tipo": "supresion_lint"
+    },
+    {
+      "evidencia": "tests/test_fase1_probador.py:116",
+      "justificacion": null,
+      "linea": "for elem in v:  # type: ignore[attr-defined]",
+      "severidad": "revisar",
+      "tipo": "supresion_lint"
+    },
+    {
+      "evidencia": "tests/test_fase1_probador.py:911",
+      "justificacion": null,
+      "linea": "mscs.dumps(None, hmac_key=bad_key)  # type: ignore[arg-type]",
+      "severidad": "revisar",
+      "tipo": "supresion_lint"
+    },
+    {
+      "evidencia": "tests/test_fase1_probador.py:913",
+      "justificacion": null,
+      "linea": "mscs.dump(None, io.BytesIO(), hmac_key=bad_key)  # type: ignore[arg-type]",
+      "severidad": "revisar",
+      "tipo": "supresion_lint"
+    },
+    {
+      "evidencia": "tests/test_fase1_probador.py:915",
+      "justificacion": null,
+      "linea": "mscs.dump_compressed(None, io.BytesIO(), hmac_key=bad_key)  # type: ignore[arg-type]",
+      "severidad": "revisar",
+      "tipo": "supresion_lint"
+    },
+    {
+      "evidencia": "tests/test_fase1_probador.py:917",
+      "justificacion": null,
+      "linea": "mscs.loads(valid_raw, hmac_key=bad_key)  # type: ignore[arg-type]",
+      "severidad": "revisar",
+      "tipo": "supresion_lint"
+    },
+    {
+      "evidencia": "tests/test_fase1_probador.py:921",
+      "justificacion": null,
+      "linea": "mscs.load(spy_load, hmac_key=bad_key)  # type: ignore[arg-type]",
+      "severidad": "revisar",
+      "tipo": "supresion_lint"
+    },
+    {
+      "evidencia": "tests/test_fase1_probador.py:926",
+      "justificacion": null,
+      "linea": "mscs.load_compressed(spy_comp, hmac_key=bad_key)  # type: ignore[arg-type]",
+      "severidad": "revisar",
+      "tipo": "supresion_lint"
+    }
+  ],
+  "huella_arbol": "56e0e5fa2dd8c3348663",
+  "justificaciones": {
+    "excepcion_tragada@src/mscs/_core.py:1162": "Un slot sin asignar en __slots__ lanza AttributeError al leerlo con object.__getattribute__; se omite el slot sin asignar igual que hasattr(node, slot)"
+  },
+  "registrado_utc": "2026-11-30T12:42:10Z",
+  "relegislaciones": [],
+  "schema_version": 2,
+  "sin_uso": [],
+  "sospechosos_sin_justificar": 0,
+  "tests_eliminados": []
+}

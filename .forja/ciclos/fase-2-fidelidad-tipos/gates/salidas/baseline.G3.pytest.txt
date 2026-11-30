@@ -1,0 +1,15 @@
+........................................................................ [ 12%]
+........................................................................ [ 25%]
+........................................................................ [ 38%]
+........................................................................ [ 51%]
+........................................................................ [ 64%]
+........................................................................ [ 77%]
+........................................................................ [ 90%]
+..................................................                       [100%]
+============================== warnings summary ===============================
+tests/test_fuzz.py::TestRoundtripFuzz::test_roundtrip_no_crash
+  D:\msc_serial\.cache\audit-env-py313\Lib\site-packages\hypothesis\strategies\_internal\lazy.py:180: HypothesisWarning: Generating overly large repr. This is an expensive operation, and with a length of 40 kB is unlikely to be useful. Use -Wignore to ignore the warning, or -Werror to get a traceback.
+    self.__representation = repr_call(
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+554 passed, 1 warning in 14.89s

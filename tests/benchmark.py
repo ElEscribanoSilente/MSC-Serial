@@ -9,12 +9,9 @@ import sys
 import os
 import io
 import time
-import struct
 import pickle
 import json
-import zlib
 import dataclasses
-from pathlib import Path
 
 # Importar mscs desde src/
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', 'src'))

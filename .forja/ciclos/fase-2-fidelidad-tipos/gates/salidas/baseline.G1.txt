@@ -1,0 +1,398 @@
+src\mscs\__init__.py:34:5: F401 `mscs._core.MAGIC` imported but unused; consider removing, adding to `__all__`, or using a redundant alias
+   |
+32 |     MSCSecurityError,
+33 |     # Constants (for advanced users)
+34 |     MAGIC,
+   |     ^^^^^ F401
+35 |     VERSION,
+36 |     MAX_DEPTH,
+   |
+   = help: Add unused import `MAGIC` to __all__
+
+src\mscs\__init__.py:35:5: F401 `mscs._core.VERSION` imported but unused; consider removing, adding to `__all__`, or using a redundant alias
+   |
+33 |     # Constants (for advanced users)
+34 |     MAGIC,
+35 |     VERSION,
+   |     ^^^^^^^ F401
+36 |     MAX_DEPTH,
+37 |     MAX_SIZE,
+   |
+   = help: Add unused import `VERSION` to __all__
+
+src\mscs\__init__.py:36:5: F401 `mscs._core.MAX_DEPTH` imported but unused; consider removing, adding to `__all__`, or using a redundant alias
+   |
+34 |     MAGIC,
+35 |     VERSION,
+36 |     MAX_DEPTH,
+   |     ^^^^^^^^^ F401
+37 |     MAX_SIZE,
+38 |     MAX_COMPRESSED,
+   |
+   = help: Add unused import `MAX_DEPTH` to __all__
+
+src\mscs\__init__.py:37:5: F401 `mscs._core.MAX_SIZE` imported but unused; consider removing, adding to `__all__`, or using a redundant alias
+   |
+35 |     VERSION,
+36 |     MAX_DEPTH,
+37 |     MAX_SIZE,
+   |     ^^^^^^^^ F401
+38 |     MAX_COMPRESSED,
+39 |     MAX_COLLECTION,
+   |
+   = help: Add unused import `MAX_SIZE` to __all__
+
+src\mscs\__init__.py:38:5: F401 `mscs._core.MAX_COMPRESSED` imported but unused; consider removing, adding to `__all__`, or using a redundant alias
+   |
+36 |     MAX_DEPTH,
+37 |     MAX_SIZE,
+38 |     MAX_COMPRESSED,
+   |     ^^^^^^^^^^^^^^ F401
+39 |     MAX_COLLECTION,
+40 |     MAX_STRING,
+   |
+   = help: Add unused import `MAX_COMPRESSED` to __all__
+
+src\mscs\__init__.py:39:5: F401 `mscs._core.MAX_COLLECTION` imported but unused; consider removing, adding to `__all__`, or using a redundant alias
+   |
+37 |     MAX_SIZE,
+38 |     MAX_COMPRESSED,
+39 |     MAX_COLLECTION,
+   |     ^^^^^^^^^^^^^^ F401
+40 |     MAX_STRING,
+41 |     MAX_INT_BYTES,
+   |
+   = help: Add unused import `MAX_COLLECTION` to __all__
+
+src\mscs\__init__.py:40:5: F401 `mscs._core.MAX_STRING` imported but unused; consider removing, adding to `__all__`, or using a redundant alias
+   |
+38 |     MAX_COMPRESSED,
+39 |     MAX_COLLECTION,
+40 |     MAX_STRING,
+   |     ^^^^^^^^^^ F401
+41 |     MAX_INT_BYTES,
+42 |     MAX_HASH_WORK,
+   |
+   = help: Add unused import `MAX_STRING` to __all__
+
+src\mscs\_core.py:335:1: E402 Module level import not at top of file
+    |
+335 | import re as _re
+    | ^^^^^^^^^^^^^^^^ E402
+336 | # Solo dtypes numéricos seguros: f(loat), i(nt), u(int), b(ool), c(omplex)
+337 | # NO incluir S(tring), U(nicode), V(oid) — estos permiten datos arbitrarios.
+    |
+
+tests\benchmark.py:12:8: F401 [*] `struct` imported but unused
+   |
+10 | import io
+11 | import time
+12 | import struct
+   |        ^^^^^^ F401
+13 | import pickle
+14 | import json
+   |
+   = help: Remove unused import: `struct`
+
+tests\benchmark.py:15:8: F401 [*] `zlib` imported but unused
+   |
+13 | import pickle
+14 | import json
+15 | import zlib
+   |        ^^^^ F401
+16 | import dataclasses
+17 | from pathlib import Path
+   |
+   = help: Remove unused import: `zlib`
+
+tests\benchmark.py:17:21: F401 [*] `pathlib.Path` imported but unused
+   |
+15 | import zlib
+16 | import dataclasses
+17 | from pathlib import Path
+   |                     ^^^^ F401
+18 | 
+19 | # Importar mscs desde src/
+   |
+   = help: Remove unused import: `pathlib.Path`
+
+tests\security_audit.py:15:28: F401 [*] `mscs._core._BOOL` imported but unused
+   |
+13 | import mscs
+14 | from mscs._core import (
+15 |     MAGIC, VERSION, _NONE, _BOOL, _INT, _FLOAT, _STR, _BYTES,
+   |                            ^^^^^ F401
+16 |     _LIST, _TUPLE, _DICT, _SET, _NDARRAY, _OBJ, _COMPLEX,
+17 |     _FROZENSET, _DATETIME, _DATE, _TIME, _TIMEDELTA, _DECIMAL,
+   |
+   = help: Remove unused import
+
+tests\security_audit.py:15:41: F401 [*] `mscs._core._FLOAT` imported but unused
+   |
+13 | import mscs
+14 | from mscs._core import (
+15 |     MAGIC, VERSION, _NONE, _BOOL, _INT, _FLOAT, _STR, _BYTES,
+   |                                         ^^^^^^ F401
+16 |     _LIST, _TUPLE, _DICT, _SET, _NDARRAY, _OBJ, _COMPLEX,
+17 |     _FROZENSET, _DATETIME, _DATE, _TIME, _TIMEDELTA, _DECIMAL,
+   |
+   = help: Remove unused import
+
+tests\security_audit.py:16:12: F401 [*] `mscs._core._TUPLE` imported but unused
+   |
+14 | from mscs._core import (
+15 |     MAGIC, VERSION, _NONE, _BOOL, _INT, _FLOAT, _STR, _BYTES,
+16 |     _LIST, _TUPLE, _DICT, _SET, _NDARRAY, _OBJ, _COMPLEX,
+   |            ^^^^^^ F401
+17 |     _FROZENSET, _DATETIME, _DATE, _TIME, _TIMEDELTA, _DECIMAL,
+18 |     _ENUM, _BYTEARRAY, _REF, _UUID, _PATH, _TENSOR, _TIMEDELTA2,
+   |
+   = help: Remove unused import
+
+tests\security_audit.py:16:49: F401 [*] `mscs._core._COMPLEX` imported but unused
+   |
+14 | from mscs._core import (
+15 |     MAGIC, VERSION, _NONE, _BOOL, _INT, _FLOAT, _STR, _BYTES,
+16 |     _LIST, _TUPLE, _DICT, _SET, _NDARRAY, _OBJ, _COMPLEX,
+   |                                                 ^^^^^^^^ F401
+17 |     _FROZENSET, _DATETIME, _DATE, _TIME, _TIMEDELTA, _DECIMAL,
+18 |     _ENUM, _BYTEARRAY, _REF, _UUID, _PATH, _TENSOR, _TIMEDELTA2,
+   |
+   = help: Remove unused import
+
+tests\security_audit.py:17:5: F401 [*] `mscs._core._FROZENSET` imported but unused
+   |
+15 |     MAGIC, VERSION, _NONE, _BOOL, _INT, _FLOAT, _STR, _BYTES,
+16 |     _LIST, _TUPLE, _DICT, _SET, _NDARRAY, _OBJ, _COMPLEX,
+17 |     _FROZENSET, _DATETIME, _DATE, _TIME, _TIMEDELTA, _DECIMAL,
+   |     ^^^^^^^^^^ F401
+18 |     _ENUM, _BYTEARRAY, _REF, _UUID, _PATH, _TENSOR, _TIMEDELTA2,
+19 |     _DEQUE, MAX_DEPTH, MAX_SIZE, MAX_COLLECTION, MAX_STRING, _Encoder,
+   |
+   = help: Remove unused import
+
+tests\security_audit.py:18:30: F401 [*] `mscs._core._UUID` imported but unused
+   |
+16 |     _LIST, _TUPLE, _DICT, _SET, _NDARRAY, _OBJ, _COMPLEX,
+17 |     _FROZENSET, _DATETIME, _DATE, _TIME, _TIMEDELTA, _DECIMAL,
+18 |     _ENUM, _BYTEARRAY, _REF, _UUID, _PATH, _TENSOR, _TIMEDELTA2,
+   |                              ^^^^^ F401
+19 |     _DEQUE, MAX_DEPTH, MAX_SIZE, MAX_COLLECTION, MAX_STRING, _Encoder,
+20 |     _registry, _is_safe_dtype,
+   |
+   = help: Remove unused import
+
+tests\security_audit.py:19:13: F401 [*] `mscs._core.MAX_DEPTH` imported but unused
+   |
+17 |     _FROZENSET, _DATETIME, _DATE, _TIME, _TIMEDELTA, _DECIMAL,
+18 |     _ENUM, _BYTEARRAY, _REF, _UUID, _PATH, _TENSOR, _TIMEDELTA2,
+19 |     _DEQUE, MAX_DEPTH, MAX_SIZE, MAX_COLLECTION, MAX_STRING, _Encoder,
+   |             ^^^^^^^^^ F401
+20 |     _registry, _is_safe_dtype,
+21 | )
+   |
+   = help: Remove unused import
+
+tests\security_audit.py:19:62: F401 [*] `mscs._core._Encoder` imported but unused
+   |
+17 |     _FROZENSET, _DATETIME, _DATE, _TIME, _TIMEDELTA, _DECIMAL,
+18 |     _ENUM, _BYTEARRAY, _REF, _UUID, _PATH, _TENSOR, _TIMEDELTA2,
+19 |     _DEQUE, MAX_DEPTH, MAX_SIZE, MAX_COLLECTION, MAX_STRING, _Encoder,
+   |                                                              ^^^^^^^^ F401
+20 |     _registry, _is_safe_dtype,
+21 | )
+   |
+   = help: Remove unused import
+
+tests\security_audit.py:215:12: F401 [*] `pathlib` imported but unused
+    |
+213 |     print("\n  -- 6. Path deserialization --")
+214 | 
+215 |     import pathlib
+    |            ^^^^^^^ F401
+216 | 
+217 |     def test_path_traversal():
+    |
+    = help: Remove unused import: `pathlib`
+
+tests\test_audit_repairs.py:227:38: E702 Multiple statements on one line (semicolon)
+    |
+225 |     assert (result.x, result.y) == (2, 1)
+226 |     # 2.5.1 used the generated __getstate__ list for this class.
+227 |     buf = io.BytesIO(b'MSCS\x02\x00'); buf.seek(6)
+    |                                      ^ E702
+228 |     enc = core._Encoder(buf); enc.ref_counter = 1
+229 |     buf.write(core._OBJ); enc._encode_str(core._class_key(Child)); enc.encode([7])
+    |
+
+tests\test_audit_repairs.py:228:29: E702 Multiple statements on one line (semicolon)
+    |
+226 |     # 2.5.1 used the generated __getstate__ list for this class.
+227 |     buf = io.BytesIO(b'MSCS\x02\x00'); buf.seek(6)
+228 |     enc = core._Encoder(buf); enc.ref_counter = 1
+    |                             ^ E702
+229 |     buf.write(core._OBJ); enc._encode_str(core._class_key(Child)); enc.encode([7])
+230 |     legacy = mscs.loads(buf.getvalue())
+    |
+
+tests\test_audit_repairs.py:229:25: E702 Multiple statements on one line (semicolon)
+    |
+227 |     buf = io.BytesIO(b'MSCS\x02\x00'); buf.seek(6)
+228 |     enc = core._Encoder(buf); enc.ref_counter = 1
+229 |     buf.write(core._OBJ); enc._encode_str(core._class_key(Child)); enc.encode([7])
+    |                         ^ E702
+230 |     legacy = mscs.loads(buf.getvalue())
+231 |     assert legacy.y == 7 and not hasattr(legacy, 'x')
+    |
+
+tests\test_audit_repairs.py:229:66: E702 Multiple statements on one line (semicolon)
+    |
+227 |     buf = io.BytesIO(b'MSCS\x02\x00'); buf.seek(6)
+228 |     enc = core._Encoder(buf); enc.ref_counter = 1
+229 |     buf.write(core._OBJ); enc._encode_str(core._class_key(Child)); enc.encode([7])
+    |                                                                  ^ E702
+230 |     legacy = mscs.loads(buf.getvalue())
+231 |     assert legacy.y == 7 and not hasattr(legacy, 'x')
+    |
+
+tests\test_mscs.py:19:27: F401 [*] `pathlib.PurePosixPath` imported but unused
+   |
+17 | from decimal import Decimal
+18 | from uuid import UUID
+19 | from pathlib import Path, PurePosixPath
+   |                           ^^^^^^^^^^^^^ F401
+20 | 
+21 | import pytest
+   |
+   = help: Remove unused import: `pathlib.PurePosixPath`
+
+tests\test_mscs.py:26:21: F401 [*] `mscs._core.MAX_DEPTH` imported but unused
+   |
+24 | import mscs
+25 | from mscs._core import (
+26 |     MAGIC, VERSION, MAX_DEPTH, MAX_SIZE, MAX_COLLECTION, MAX_STRING,
+   |                     ^^^^^^^^^ F401
+27 |     MAX_COMPRESSED, _NONE, _BOOL, _INT, _FLOAT, _STR, _BYTES,
+28 |     _LIST, _TUPLE, _DICT, _SET, _NDARRAY, _OBJ, _COMPLEX,
+   |
+   = help: Remove unused import
+
+tests\test_mscs.py:27:5: F401 [*] `mscs._core.MAX_COMPRESSED` imported but unused
+   |
+25 | from mscs._core import (
+26 |     MAGIC, VERSION, MAX_DEPTH, MAX_SIZE, MAX_COLLECTION, MAX_STRING,
+27 |     MAX_COMPRESSED, _NONE, _BOOL, _INT, _FLOAT, _STR, _BYTES,
+   |     ^^^^^^^^^^^^^^ F401
+28 |     _LIST, _TUPLE, _DICT, _SET, _NDARRAY, _OBJ, _COMPLEX,
+29 |     _FROZENSET, _DATETIME, _DATE, _TIME, _TIMEDELTA, _DECIMAL,
+   |
+   = help: Remove unused import
+
+tests\test_mscs.py:27:28: F401 [*] `mscs._core._BOOL` imported but unused
+   |
+25 | from mscs._core import (
+26 |     MAGIC, VERSION, MAX_DEPTH, MAX_SIZE, MAX_COLLECTION, MAX_STRING,
+27 |     MAX_COMPRESSED, _NONE, _BOOL, _INT, _FLOAT, _STR, _BYTES,
+   |                            ^^^^^ F401
+28 |     _LIST, _TUPLE, _DICT, _SET, _NDARRAY, _OBJ, _COMPLEX,
+29 |     _FROZENSET, _DATETIME, _DATE, _TIME, _TIMEDELTA, _DECIMAL,
+   |
+   = help: Remove unused import
+
+tests\test_mscs.py:27:41: F401 [*] `mscs._core._FLOAT` imported but unused
+   |
+25 | from mscs._core import (
+26 |     MAGIC, VERSION, MAX_DEPTH, MAX_SIZE, MAX_COLLECTION, MAX_STRING,
+27 |     MAX_COMPRESSED, _NONE, _BOOL, _INT, _FLOAT, _STR, _BYTES,
+   |                                         ^^^^^^ F401
+28 |     _LIST, _TUPLE, _DICT, _SET, _NDARRAY, _OBJ, _COMPLEX,
+29 |     _FROZENSET, _DATETIME, _DATE, _TIME, _TIMEDELTA, _DECIMAL,
+   |
+   = help: Remove unused import
+
+tests\test_mscs.py:28:49: F401 [*] `mscs._core._COMPLEX` imported but unused
+   |
+26 |     MAGIC, VERSION, MAX_DEPTH, MAX_SIZE, MAX_COLLECTION, MAX_STRING,
+27 |     MAX_COMPRESSED, _NONE, _BOOL, _INT, _FLOAT, _STR, _BYTES,
+28 |     _LIST, _TUPLE, _DICT, _SET, _NDARRAY, _OBJ, _COMPLEX,
+   |                                                 ^^^^^^^^ F401
+29 |     _FROZENSET, _DATETIME, _DATE, _TIME, _TIMEDELTA, _DECIMAL,
+30 |     _ENUM, _BYTEARRAY, _REF, _UUID, _PATH, _TENSOR, _TIMEDELTA2, _DEQUE,
+   |
+   = help: Remove unused import
+
+tests\test_mscs.py:30:12: F401 [*] `mscs._core._BYTEARRAY` imported but unused
+   |
+28 |     _LIST, _TUPLE, _DICT, _SET, _NDARRAY, _OBJ, _COMPLEX,
+29 |     _FROZENSET, _DATETIME, _DATE, _TIME, _TIMEDELTA, _DECIMAL,
+30 |     _ENUM, _BYTEARRAY, _REF, _UUID, _PATH, _TENSOR, _TIMEDELTA2, _DEQUE,
+   |            ^^^^^^^^^^ F401
+31 |     _is_safe_dtype, _registry, _class_key,
+32 | )
+   |
+   = help: Remove unused import
+
+tests\test_mscs.py:30:30: F401 [*] `mscs._core._UUID` imported but unused
+   |
+28 |     _LIST, _TUPLE, _DICT, _SET, _NDARRAY, _OBJ, _COMPLEX,
+29 |     _FROZENSET, _DATETIME, _DATE, _TIME, _TIMEDELTA, _DECIMAL,
+30 |     _ENUM, _BYTEARRAY, _REF, _UUID, _PATH, _TENSOR, _TIMEDELTA2, _DEQUE,
+   |                              ^^^^^ F401
+31 |     _is_safe_dtype, _registry, _class_key,
+32 | )
+   |
+   = help: Remove unused import
+
+tests\test_mscs.py:1217:35: E702 Multiple statements on one line (semicolon)
+     |
+1215 |             body = b'\xDE\xAD\xBE\xEF' * 20
+1216 |         elif corrupt == "bitflip":
+1217 |             body = bytearray(good); body[len(body) // 2] ^= 0xFF; body = bytes(body)
+     |                                   ^ E702
+1218 |         else:  # adler
+1219 |             body = bytearray(good); body[-1] ^= 0xFF; body = bytes(body)
+     |
+
+tests\test_mscs.py:1217:65: E702 Multiple statements on one line (semicolon)
+     |
+1215 |             body = b'\xDE\xAD\xBE\xEF' * 20
+1216 |         elif corrupt == "bitflip":
+1217 |             body = bytearray(good); body[len(body) // 2] ^= 0xFF; body = bytes(body)
+     |                                                                 ^ E702
+1218 |         else:  # adler
+1219 |             body = bytearray(good); body[-1] ^= 0xFF; body = bytes(body)
+     |
+
+tests\test_mscs.py:1219:35: E702 Multiple statements on one line (semicolon)
+     |
+1217 |             body = bytearray(good); body[len(body) // 2] ^= 0xFF; body = bytes(body)
+1218 |         else:  # adler
+1219 |             body = bytearray(good); body[-1] ^= 0xFF; body = bytes(body)
+     |                                   ^ E702
+1220 |         blob = struct.pack('<I', len(raw)) + body
+1221 |         with pytest.raises(mscs.MSCDecodeError):
+     |
+
+tests\test_mscs.py:1219:53: E702 Multiple statements on one line (semicolon)
+     |
+1217 |             body = bytearray(good); body[len(body) // 2] ^= 0xFF; body = bytes(body)
+1218 |         else:  # adler
+1219 |             body = bytearray(good); body[-1] ^= 0xFF; body = bytes(body)
+     |                                                     ^ E702
+1220 |         blob = struct.pack('<I', len(raw)) + body
+1221 |         with pytest.raises(mscs.MSCDecodeError):
+     |
+
+tests\test_mscs.py:1229:9: E401 [*] Multiple imports on one line
+     |
+1227 |         # max_size ajustado al tamaño real, el bound de lectura comprimida
+1228 |         # (compressBound) no debe rechazar un dump_compressed legítimo.
+1229 |         import os as _os, zlib as _zlib
+     |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ E401
+1230 |         obj = _os.urandom(n)
+1231 |         raw = mscs.dumps(obj)
+     |
+     = help: Split imports
+
+Found 37 errors.
+[*] 21 fixable with the `--fix` option.

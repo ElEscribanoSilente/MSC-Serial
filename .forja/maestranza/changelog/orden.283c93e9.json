@@ -1,0 +1,30 @@
+{
+  "schema_version": 2,
+  "id": "mscs-changelog",
+  "pieza": "D:/msc_serial",
+  "talla": "T0",
+  "banco": "C:/Users/Raul/.gemini/config/plugins/legado-skills/skills/maestranza/scripts/banco.py",
+  "run_dir": "D:/msc_serial/.forja/maestranza/changelog",
+  "bateria": [
+    "--ignorar",
+    ".cache,.hypothesis,_criba,.claude,.benchmarks,CLAUDE.md",
+    "--raiz-bancos",
+    "D:/msc_serial/.forja/bancos",
+    "--sin-venv",
+    "--herramienta",
+    "ruff==0.8.6,pytest==9.1.1",
+    "--timeout",
+    "300",
+    "--smoke",
+    "python scripts/check_release.py --tag v2.6.1"
+  ],
+  "presupuesto": 1,
+  "restricciones": [],
+  "ambito": null,
+  "commit": "prohibido",
+  "degradado_aceptado": false,
+  "fallos_preexistentes": [],
+  "condicion_de_parada": "si el arreglo exige cambiar diseño, firma pública o un test existente: parar y reportar",
+  "sello": "283c93e9cf66390e511357ce4f54ab17e9ae80c52fbbb2bdce21bba017cb13a2",
+  "hash_sellado": "1a8b0419e1c661a4"
+}

@@ -1,0 +1,69 @@
+{
+  "lote": "mscs-fase1",
+  "criterio_exito": "pieza mscs certificada en verde ejecutado por el jefe con orden sellada y 554 tests pasando sin regresiones",
+  "piezas": [
+    {
+      "id": "mscs-fase1",
+      "declarado": "CERTIFICADO",
+      "maximo": "CERTIFICADO",
+      "respaldado": true,
+      "motivo": "respaldado por la evidencia",
+      "anuladas": 1,
+      "sustituida": false,
+      "comprobaciones": [
+        {
+          "marca": "✔",
+          "id": "C1-orden",
+          "detalle": "válida y sellada (mscs-fase1)"
+        },
+        {
+          "marca": "✔",
+          "id": "C2-directa",
+          "detalle": "sin agente: primera pasada del jefe, batería sellada sobre la pieza sellada"
+        },
+        {
+          "marca": "✔",
+          "id": "C3-banco_jefe",
+          "detalle": "verde en batería, hash 439682a424421192 (tras-copia)"
+        },
+        {
+          "marca": "⚠",
+          "id": "C3-ignorar",
+          "detalle": "95771 archivo(s) .py fuera del certificado por --ignorar ['.cache', '.hypothesis', '_criba', '.claude', '.benchmarks', 'CLAUDE.md']"
+        },
+        {
+          "marca": "⚠",
+          "id": "C3-git",
+          "detalle": "18 archivo(s) ignorados por git dentro de la pieza: el certificado no se reconstruye desde el commit"
+        },
+        {
+          "marca": "⚠",
+          "id": "C3-git",
+          "detalle": "4 archivo(s) sin commitear; la llave es hash_pieza"
+        },
+        {
+          "marca": "✔",
+          "id": "C4-arbol",
+          "detalle": "el árbol real de hoy es el que corrió el banco del jefe"
+        },
+        {
+          "marca": "·",
+          "id": "C6-anulada",
+          "detalle": "D:/msc_serial/.forja/maestranza/fase1/banco_incompleto_0.json (banco: incompleto) — PYTHONNOUSERSITE=1 en C:/Python313 impidio ver pytest y ruff instalados en user-site"
+        },
+        {
+          "marca": "⚠",
+          "id": "C11-oraculo",
+          "detalle": "T2 verde a la primera: nadie de este lote miró los tests que la certifican; si no viene de forja con revisor o mutantes, escala a oraculo/tests"
+        }
+      ]
+    }
+  ],
+  "respaldado": true,
+  "resumen": {
+    "vigentes": {
+      "CERTIFICADO": 1
+    },
+    "sustituidas": {}
+  }
+}

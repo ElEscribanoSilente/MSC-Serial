@@ -181,22 +181,40 @@ Changelog v2.0:
   - Validación de integridad con CRC32 opcional
 """
 
-import struct
-import io
-import zlib
-import hmac
 import hashlib
-import threading
+import hmac
 import inspect as _inspect_mod
+import io
+import re as _re
+import struct
+import sys
+import threading
+import zlib
 import dataclasses
 import enum as _enum
-from collections import deque
+from collections import OrderedDict, defaultdict, deque
 from datetime import datetime, date, time, timedelta
 from decimal import Decimal
 from enum import Enum
-from pathlib import Path, PosixPath, WindowsPath
+from pathlib import Path, PosixPath, WindowsPath, PurePath, PurePosixPath, PureWindowsPath
+from types import ModuleType
+from typing import (
+    Any,
+    Callable,
+    Dict,
+    Iterable,
+    List,
+    Optional,
+    Protocol,
+    Set,
+    Tuple,
+    Type,
+    TypeVar,
+    Union,
+    cast,
+)
 from uuid import UUID
-from typing import Any, Type, Dict, Optional, Set, List
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 # ─────────────── OPTIONAL DEPENDENCIES (top-level) ───────────────
 
@@ -212,13 +230,27 @@ except ImportError:
 
 __version__ = "2.6.1"
 __all__ = [
+    "__version__",
     "dump", "load", "dumps", "loads",
     "dump_compressed", "load_compressed",
-    "register", "register_alias", "register_module",
-    "inspect", "benchmark", "copy",
+    "copy",
+    "Registry", "register", "register_alias", "register_module",
+    "unregister", "clear_registry", "list_registered",
+    "inspect", "benchmark",
     "MSCError", "MSCEncodeError", "MSCDecodeError", "MSCSecurityError",
-    "MAX_INT_BYTES", "MAX_HASH_WORK",
+    "MAGIC", "VERSION",
+    "MAX_DEPTH", "MAX_SIZE", "MAX_COMPRESSED", "MAX_COLLECTION",
+    "MAX_STRING", "MAX_INT_BYTES", "MAX_HASH_WORK",
+    "MAX_NDARRAY_DIMS", "MAX_DIM_DIGITS", "MAX_CLASS_PATH",
 ]
+
+
+class _BinaryReader(Protocol):
+    def read(self, size: int = ..., /) -> bytes: ...
+
+
+class _BinaryWriter(Protocol):
+    def write(self, data: bytes, /) -> Any: ...
 
 # ─────────────────────── EXCEPTIONS ───────────────────────────────
 
@@ -332,7 +364,6 @@ _SAFE_NUMPY_DTYPES: Set[str] = {
 }
 
 
-import re as _re
 # Solo dtypes numéricos seguros: f(loat), i(nt), u(int), b(ool), c(omplex)
 # NO incluir S(tring), U(nicode), V(oid) — estos permiten datos arbitrarios.
 _RE_DTYPE_SHORT = _re.compile(r'[fiubc]\d+')
@@ -379,17 +410,199 @@ def _is_safe_dtype(dtype_str: str) -> bool:
     return False
 
 
+# ─────────────────────── TEMPORAL METADATA ────────────────────────
+
+_RE_TZ_KEY = _re.compile(
+    r'[A-Za-z0-9_+-]+(?:\.[A-Za-z0-9_+-]+)*(?:/[A-Za-z0-9_+-]+(?:\.[A-Za-z0-9_+-]+)*)*'
+)
+
+
+def _format_temporal_iso(obj: Union[datetime, time]) -> str:
+    ts = obj.isoformat()
+    if obj.fold == 1:
+        ts += '|fold=1'
+    tz = obj.tzinfo
+    if isinstance(tz, ZoneInfo) and tz.key:
+        key = tz.key
+        if len(key) > 128 or not _RE_TZ_KEY.fullmatch(key):
+            raise MSCEncodeError(f"Clave ZoneInfo inválida: {key!r}")
+        ts += f'|tz={key}'
+    return ts
+
+
+def _parse_temporal_meta(raw_str: str) -> Tuple[str, Optional[int], Optional[str]]:
+    if '|' not in raw_str:
+        return raw_str, None, None
+    if raw_str.count('|') > 2:
+        raise MSCDecodeError("Metadatos temporales inválidos: demasiados segmentos")
+    parts = raw_str.split('|')
+    iso_str = parts[0]
+    fold_val: Optional[int] = None
+    tz_key: Optional[str] = None
+    for seg in parts[1:]:
+        if seg in ('fold=0', 'fold=1'):
+            if fold_val is not None:
+                raise MSCDecodeError("Metadato 'fold' duplicado")
+            fold_val = 1 if seg == 'fold=1' else 0
+        elif seg.startswith('tz='):
+            if tz_key is not None:
+                raise MSCDecodeError("Metadato 'tz' duplicado")
+            key = seg[3:]
+            if not (1 <= len(key) <= 128) or not _RE_TZ_KEY.fullmatch(key):
+                raise MSCDecodeError(f"Clave de zona horaria inválida: {key!r}")
+            tz_key = key
+        else:
+            raise MSCDecodeError(f"Metadato temporal desconocido o malformado: {seg!r}")
+    return iso_str, fold_val, tz_key
+
+
 # ─────────────────────── REGISTRY ─────────────────────────────────
 
-_registry: Dict[str, Type] = {}
-_registry_lock = threading.Lock()
+_T = TypeVar("_T", bound=Type[Any])
 
 
-def _class_key(cls: Type) -> str:
+def _class_key(cls: Type[Any]) -> str:
     return f"{cls.__module__}.{cls.__qualname__}"
 
 
-def register(cls: Type) -> Type:
+class Registry:
+    """Registro aislado y thread-safe de clases permitidas para deserialización."""
+
+    __slots__ = ('_lock', '_map')
+
+    def __init__(self, *, copy_default: bool = False) -> None:
+        self._lock = threading.RLock()
+        self._map: Dict[str, Type[Any]] = (
+            _default_registry.list_registered() if copy_default else {}
+        )
+
+    def register(self, cls: _T) -> _T:
+        """
+        Registra una clase como segura para deserialización.
+        Puede usarse como decorador.
+
+        NOTA: __setstate__ de clases registradas SE EJECUTA durante
+        deserialización. Solo registra clases confiables.
+        """
+        if not isinstance(cls, type):
+            raise TypeError(
+                f"Se esperaba una clase (type), se obtuvo {type(cls).__name__}"
+            )
+        key = _class_key(cls)
+        with self._lock:
+            self._map[key] = cls
+        return cls
+
+    def register_alias(self, alias: str, cls: Type[Any]) -> None:
+        """Registra un alias para una clase (backward-compat con checkpoints viejos)."""
+        if not isinstance(alias, str):
+            raise TypeError(f"alias debe ser str, se obtuvo {type(alias).__name__}")
+        if not alias:
+            raise ValueError("alias no puede estar vacío")
+        if not isinstance(cls, type):
+            raise TypeError(
+                f"Se esperaba una clase (type), se obtuvo {type(cls).__name__}"
+            )
+        with self._lock:
+            self._map[alias] = cls
+
+    def register_module(self, module: ModuleType) -> List[Type[Any]]:
+        """Registra todas las clases definidas en un módulo."""
+        if not isinstance(module, ModuleType):
+            raise TypeError(
+                f"module debe ser un módulo (ModuleType), se obtuvo {type(module).__name__}"
+            )
+        registered: List[Type[Any]] = []
+        members = _inspect_mod.getmembers(module, _inspect_mod.isclass)
+        with self._lock:
+            for _name, obj in members:
+                if obj.__module__ == module.__name__:
+                    self._map[_class_key(obj)] = obj
+                    registered.append(obj)
+        return registered
+
+    def unregister(self, target: Union[Type[Any], str]) -> bool:
+        """Elimina una clase o alias del registro; retorna True si existía."""
+        if isinstance(target, type):
+            key = _class_key(target)
+        elif isinstance(target, str):
+            key = target
+        else:
+            raise TypeError(
+                f"target debe ser una clase (type) o str, se obtuvo {type(target).__name__}"
+            )
+        with self._lock:
+            return self._map.pop(key, None) is not None
+
+    def clear(self) -> None:
+        """Vacía el registro."""
+        with self._lock:
+            self._map.clear()
+
+    def get(self, class_path: str) -> Optional[Type[Any]]:
+        """Retorna la clase registrada para class_path o None."""
+        with self._lock:
+            return self._map.get(class_path)
+
+    def resolve(self, class_path: str) -> Type[Any]:
+        """Retorna la clase registrada para class_path o lanza MSCSecurityError."""
+        with self._lock:
+            cls = self._map.get(class_path)
+        if cls is None:
+            raise MSCSecurityError(
+                f"Clase no registrada: {class_path!r}. "
+                f"Usa msc.register({class_path.rsplit('.', 1)[-1]}) antes de deserializar."
+            )
+        return cls
+
+    def is_registered_class(self, cls: Type[Any]) -> bool:
+        """True si cls está registrada bajo su clave canónica."""
+        with self._lock:
+            return self._map.get(_class_key(cls)) is cls
+
+    def list_registered(self) -> Dict[str, Type[Any]]:
+        """Retorna una copia aislada del mapa de clases registradas."""
+        with self._lock:
+            return dict(self._map)
+
+    def copy(self) -> "Registry":
+        """Retorna un nuevo Registry con copia atómica del contenido actual."""
+        new_reg = Registry()
+        with self._lock:
+            new_reg._map.update(self._map)
+        return new_reg
+
+    def __contains__(self, item: object) -> bool:
+        if isinstance(item, type):
+            key = _class_key(item)
+            with self._lock:
+                return self._map.get(key) is item
+        if isinstance(item, str):
+            with self._lock:
+                return item in self._map
+        return False
+
+    def __len__(self) -> int:
+        with self._lock:
+            return len(self._map)
+
+
+_default_registry = Registry()
+_registry: Dict[str, Type[Any]] = _default_registry._map
+_registry_lock = _default_registry._lock
+
+
+def _validate_registry(registry: Optional[Registry]) -> Registry:
+    if registry is None:
+        return _default_registry
+    if not isinstance(registry, Registry):
+        raise TypeError(
+            f"registry debe ser Registry o None, se obtuvo {type(registry).__name__}"
+        )
+    return registry
+
+
+def register(cls: _T) -> _T:
     """
     Registra una clase como segura para deserialización.
     Puede usarse como decorador:
@@ -403,13 +616,10 @@ def register(cls: Type) -> Type:
     NOTA: __setstate__ de clases registradas SE EJECUTA durante
     deserialización. Solo registra clases confiables.
     """
-    key = _class_key(cls)
-    with _registry_lock:
-        _registry[key] = cls
-    return cls
+    return _default_registry.register(cls)
 
 
-def register_module(module) -> List[Type]:
+def register_module(module: ModuleType) -> List[Type[Any]]:
     """
     Registra todas las clases definidas en un módulo.
     Retorna lista de clases registradas.
@@ -420,27 +630,35 @@ def register_module(module) -> List[Type]:
     NOTA: __setstate__ de clases registradas SE EJECUTA durante
     deserialización. Solo registra módulos confiables.
     """
-    registered = []
-    for _name, obj in _inspect_mod.getmembers(module, _inspect_mod.isclass):
-        # Solo clases definidas EN el módulo (no importadas de stdlib, etc.)
-        if obj.__module__ == module.__name__:
-            register(obj)
-            registered.append(obj)
-    return registered
+    return _default_registry.register_module(module)
 
 
-def register_alias(alias: str, cls: Type) -> None:
+def register_alias(alias: str, cls: Type[Any]) -> None:
     """
     Registra un alias para una clase (backward-compat con checkpoints viejos).
 
         # La clase se renombro de OldName a NewName
         msc.register_alias("my_module.OldName", NewName)
     """
-    with _registry_lock:
-        _registry[alias] = cls
+    _default_registry.register_alias(alias, cls)
 
 
-def _collect_slot_names(cls: Type) -> tuple:
+def unregister(target: Union[Type[Any], str]) -> bool:
+    """Elimina una clase o alias del registro global; retorna True si existía."""
+    return _default_registry.unregister(target)
+
+
+def clear_registry() -> None:
+    """Vacía el registro global."""
+    _default_registry.clear()
+
+
+def list_registered() -> Dict[str, Type[Any]]:
+    """Retorna una copia aislada del registro global."""
+    return _default_registry.list_registered()
+
+
+def _collect_slot_names(cls: Type[Any]) -> Tuple[str, ...]:
     """Nombres reales (post name-mangling) de todos los __slots__ del MRO,
     excluyendo __dict__ y __weakref__. Acepta __slots__ declarado como str
     (un solo slot), como iterable o como dict (se usan las claves)."""
@@ -466,16 +684,11 @@ def _collect_slot_names(cls: Type) -> tuple:
     return tuple(names)
 
 
-def _get_registered(class_path: str) -> Type:
-    if class_path not in _registry:
-        raise MSCSecurityError(
-            f"Clase no registrada: {class_path!r}. "
-            f"Usa msc.register({class_path.rsplit('.', 1)[-1]}) antes de deserializar."
-        )
-    return _registry[class_path]
+def _get_registered(class_path: str) -> Type[Any]:
+    return _default_registry.resolve(class_path)
 
 
-def _generated_dataclass_state(cls: Type) -> bool:
+def _generated_dataclass_state(cls: Type[Any]) -> bool:
     """Distingue los hooks field-only generados de los hooks del usuario."""
     getstate = getattr(dataclasses, '_dataclass_getstate', None)
     setstate = getattr(dataclasses, '_dataclass_setstate', None)
@@ -491,25 +704,42 @@ _SIMPLE_SET_SCALARS = (
     UUID, Path, PosixPath, WindowsPath, datetime, date, time, timedelta, Decimal,
 )
 
+_EXACT_WIRE_TYPES = (
+    type(None), bool, int, float, complex, str, bytes, bytearray,
+    UUID, Path, PosixPath, WindowsPath, PurePath, PurePosixPath, PureWindowsPath,
+    datetime, date, time, timedelta, Decimal,
+    deque, list, tuple, frozenset, set, dict,
+)
+
+_SAFE_FACTORY_TYPES: Tuple[Type[Any], ...] = (
+    list, dict, set, frozenset, tuple, deque, OrderedDict, defaultdict,
+    int, float, complex, bool, str, bytes, bytearray,
+)
+_SAFE_DEFAULT_FACTORIES: Dict[str, Callable[[], Any]] = {
+    _class_key(t): t for t in _SAFE_FACTORY_TYPES
+}
+
 
 class _Encoder:
     __slots__ = ('buf', 'depth', 'refs', 'ref_counter', 'use_refs', '_pinned',
-                 'max_depth')
+                 'max_depth', 'registry')
 
     def __init__(self, buf: io.BytesIO, *, use_refs: bool = True,
-                 max_depth: Optional[int] = None):
+                 max_depth: Optional[int] = None,
+                 registry: Optional[Registry] = None) -> None:
         self.buf = buf
         self.depth = 0
         self.refs: Dict[int, int] = {}   # id(obj) -> ref_id
         self.ref_counter = 0
         self.use_refs = use_refs
-        self._pinned: list = []  # prevent GC of temporary objects (id reuse)
+        self._pinned: List[Any] = []  # prevent GC of temporary objects (id reuse)
         # Capturado por instancia: el default es el módulo, pero un llamante
         # puede acotarlo por llamada (reasignar mscs.MAX_DEPTH no tendría
         # efecto — es un nombre re-exportado, no el global que lee _core).
         self.max_depth = _validate_limit(max_depth, MAX_DEPTH, 'max_depth')
+        self.registry = _validate_registry(registry)
 
-    def encode(self, obj: Any):
+    def encode(self, obj: Any) -> None:
         self.depth += 1
         if self.depth > self.max_depth:
             raise MSCEncodeError(
@@ -535,10 +765,27 @@ class _Encoder:
         self._pinned.append(obj)
         return False
 
-    def _write_length(self, n: int, max_val: int = MAX_COLLECTION, label: str = "colección"):
+    def _write_length(self, n: int, max_val: int = MAX_COLLECTION, label: str = "colección") -> None:
         if n > max_val:
             raise MSCEncodeError(f"Tamaño de {label} excede límite: {n:,} > {max_val:,}")
         self.buf.write(struct.pack('<I', n))
+
+    def _ordered_set_items(self, obj: Any) -> List[Any]:
+        items = list(obj)
+        if len(items) > 1 and all(type(x) in _SIMPLE_SET_SCALARS for x in items):
+            pairs: List[Tuple[bytes, Any]] = []
+            for item in items:
+                tmp = io.BytesIO()
+                _Encoder(
+                    tmp,
+                    use_refs=False,
+                    max_depth=self.max_depth,
+                    registry=self.registry,
+                ).encode(item)
+                pairs.append((tmp.getvalue(), item))
+            pairs.sort(key=lambda p: p[0])
+            return [item for _frag, item in pairs]
+        return items
 
     def _encode_set_items(self, obj: Any) -> None:
         self._write_length(len(obj))
@@ -548,10 +795,15 @@ class _Encoder:
             return
         items = list(obj)
         if all(type(x) in _SIMPLE_SET_SCALARS for x in items):
-            pairs = []
+            pairs: List[Tuple[bytes, Any]] = []
             for item in items:
                 tmp = io.BytesIO()
-                _Encoder(tmp, use_refs=False, max_depth=self.max_depth).encode(item)
+                _Encoder(
+                    tmp,
+                    use_refs=False,
+                    max_depth=self.max_depth,
+                    registry=self.registry,
+                ).encode(item)
                 pairs.append((tmp.getvalue(), item))
             pairs.sort(key=lambda p: p[0])
             for frag, item in pairs:
@@ -568,7 +820,131 @@ class _Encoder:
         for item in items:
             self.encode(item)
 
-    def _encode(self, obj: Any):
+    @staticmethod
+    def _collect_obj_extra(obj: Any, cls: Type[Any]) -> Dict[str, Any]:
+        extra: Dict[str, Any] = {}
+        try:
+            inst_dict = object.__getattribute__(obj, '__dict__')
+        except AttributeError:
+            inst_dict = None
+        if isinstance(inst_dict, dict):
+            extra.update(inst_dict)
+        for s in _collect_slot_names(cls):
+            if hasattr(obj, s):
+                extra[s] = getattr(obj, s)
+        return extra
+
+    def _encode_obj(self, obj: Any) -> None:
+        if self._assign_ref(obj):
+            return
+
+        cls = type(obj)
+        self.buf.write(_OBJ)
+        self._encode_str(_class_key(cls))
+
+        generated_state = _generated_dataclass_state(cls)
+        state: Any
+        if not generated_state and any(
+            '__getstate__' in c.__dict__ for c in cls.__mro__[:-1]
+            if c is not object
+        ):
+            state = obj.__getstate__()
+        elif dataclasses.is_dataclass(obj) and not isinstance(obj, type):
+            fields = dataclasses.fields(obj)
+            state = {f.name: getattr(obj, f.name) for f in fields}
+            for s in _collect_slot_names(cls):
+                if hasattr(obj, s):
+                    state[s] = getattr(obj, s)
+            if generated_state and len(state) == len(fields):
+                state = [state[f.name] for f in fields]
+        elif issubclass(cls, tuple):
+            state = {
+                '__tuple__': list(tuple.__iter__(obj)),
+                '__state__': self._collect_obj_extra(obj, cls),
+            }
+        elif issubclass(cls, dict):
+            extra = self._collect_obj_extra(obj, cls)
+            dict_items = (
+                list(OrderedDict.items(obj))
+                if issubclass(cls, OrderedDict)
+                else list(dict.items(obj))
+            )
+            if issubclass(cls, defaultdict):
+                df = obj.default_factory
+                if df is None:
+                    df_enc: Optional[str] = None
+                elif isinstance(df, type) and (
+                    _class_key(df) in _SAFE_DEFAULT_FACTORIES
+                    or self.registry.is_registered_class(df)
+                ):
+                    df_enc = _class_key(df)
+                else:
+                    raise MSCEncodeError(
+                        f"default_factory no permitido para defaultdict: {df!r}"
+                    )
+                state = {
+                    '__items__': dict_items,
+                    '__default_factory__': df_enc,
+                    '__state__': extra,
+                }
+            else:
+                state = {
+                    '__items__': dict_items,
+                    '__state__': extra,
+                }
+        elif issubclass(cls, list):
+            state = {
+                '__items__': list(list.__iter__(obj)),
+                '__state__': self._collect_obj_extra(obj, cls),
+            }
+        elif issubclass(cls, deque):
+            state = {
+                '__items__': list(deque.__iter__(obj)),
+                '__maxlen__': obj.maxlen,
+                '__state__': self._collect_obj_extra(obj, cls),
+            }
+        elif issubclass(cls, (set, frozenset)):
+            state = {
+                '__items__': self._ordered_set_items(obj),
+                '__state__': self._collect_obj_extra(obj, cls),
+            }
+        elif issubclass(cls, bytearray):
+            state = {
+                '__bytes__': bytes(bytearray.__getitem__(obj, slice(None))),
+                '__state__': self._collect_obj_extra(obj, cls),
+            }
+        elif issubclass(cls, (int, float, complex, str, bytes)):
+            extra = self._collect_obj_extra(obj, cls)
+            if issubclass(cls, int):
+                base_val: Any = int.__int__(obj)
+            elif issubclass(cls, float):
+                base_val = float.__float__(obj)
+            elif issubclass(cls, complex):
+                base_val = complex(float(obj.real), float(obj.imag))
+            elif issubclass(cls, str):
+                base_val = str.__str__(obj)
+            else:
+                base_val = bytes.__getitem__(obj, slice(None))
+            state = {'__value__': base_val, '__state__': extra}
+        else:
+            slot_names = _collect_slot_names(cls)
+            if slot_names:
+                state = dict(obj.__dict__) if hasattr(obj, '__dict__') else {}
+                for s in slot_names:
+                    if hasattr(obj, s):
+                        state[s] = getattr(obj, s)
+            elif hasattr(obj, '__dict__'):
+                state = obj.__dict__
+            else:
+                raise MSCEncodeError(f"No se puede serializar: {cls!r}")
+
+        # Pin temporary state dicts to prevent id() reuse. CPython may
+        # reuse the id of a temporary dict after it goes out of scope,
+        # causing false ref hits on subsequent OBJ state dicts.
+        self._pinned.append(state)
+        self.encode(state)
+
+    def _encode(self, obj: Any) -> None:
         buf = self.buf
 
         # ── Singletons y primitivos inmutables (sin ref tracking) ──
@@ -587,6 +963,16 @@ class _Encoder:
             buf.write(_ENUM)
             self._encode_str(_class_key(type(obj)))
             self.encode(obj.value)
+            return
+
+        cls = type(obj)
+        if (
+            cls not in _EXACT_WIRE_TYPES
+            and not (_np is not None and cls is _np.ndarray)
+            and not (_torch is not None and cls is _torch.Tensor)
+            and self.registry.is_registered_class(cls)
+        ):
+            self._encode_obj(obj)
             return
 
         if isinstance(obj, int):
@@ -663,7 +1049,7 @@ class _Encoder:
 
         if isinstance(obj, datetime):
             buf.write(_DATETIME)
-            ts = obj.isoformat()
+            ts = _format_temporal_iso(obj)
             raw = ts.encode('utf-8')
             if len(raw) > 65535:
                 raise MSCEncodeError(f"Representación excede límite uint16: {len(raw):,} > 65,535")
@@ -678,7 +1064,7 @@ class _Encoder:
 
         if isinstance(obj, time):
             buf.write(_TIME)
-            ts = obj.isoformat()
+            ts = _format_temporal_iso(obj)
             raw = ts.encode('utf-8')
             if len(raw) > 65535:
                 raise MSCEncodeError(f"Representación excede límite uint16: {len(raw):,} > 65,535")
@@ -806,53 +1192,9 @@ class _Encoder:
 
         # ── Objeto registrado ──
 
-        if self._assign_ref(obj):
-            return
+        self._encode_obj(obj)
 
-        buf.write(_OBJ)
-        cls_path = _class_key(type(obj))
-        self._encode_str(cls_path)
-
-        generated_state = _generated_dataclass_state(type(obj))
-        if not generated_state and any(
-            '__getstate__' in c.__dict__ for c in type(obj).__mro__[:-1]
-            if c is not object
-        ):
-            state = obj.__getstate__()
-        elif dataclasses.is_dataclass(obj) and not isinstance(obj, type):
-            fields = dataclasses.fields(obj)
-            state = {f.name: getattr(obj, f.name) for f in fields}
-            for s in _collect_slot_names(type(obj)):
-                if hasattr(obj, s):
-                    state[s] = getattr(obj, s)
-            if generated_state and len(state) == len(fields):
-                # Sin estado adicional, conservar el wire field-only que
-                # entienden los lectores anteriores para frozen+slots.
-                state = [state[f.name] for f in fields]
-        else:
-            slot_names = _collect_slot_names(type(obj))
-            if slot_names:
-                # Clases con __slots__ (puras o híbridas con __dict__):
-                # nombres reales del MRO completo, post name-mangling. Los
-                # slots pisan claves homónimas espurias del __dict__ (in-
-                # accesibles: el descriptor gana) — se serializa el valor
-                # efectivo. Slots sin asignar se omiten (quedan unset).
-                state = dict(obj.__dict__) if hasattr(obj, '__dict__') else {}
-                for s in slot_names:
-                    if hasattr(obj, s):
-                        state[s] = getattr(obj, s)
-            elif hasattr(obj, '__dict__'):
-                state = obj.__dict__
-            else:
-                raise MSCEncodeError(f"No se puede serializar: {type(obj)!r}")
-
-        # Pin temporary state dicts to prevent id() reuse. CPython may
-        # reuse the id of a temporary dict after it goes out of scope,
-        # causing false ref hits on subsequent OBJ state dicts.
-        self._pinned.append(state)
-        self.encode(state)
-
-    def _encode_str(self, s: str):
+    def _encode_str(self, s: str) -> None:
         """Encode string directamente sin ref tracking (para metadata interna)."""
         self.buf.write(_STR)
         raw = s.encode('utf-8')
@@ -891,29 +1233,31 @@ class _Decoder:
     __slots__ = ('buf', 'depth', 'refs', 'strict', 'path', '_fixups',
                  '_open_windows', 'max_depth', '_hash_remaining', '_hash_costs',
                  '_pending_objs', '_pending_deep_objs', '_resolve_queue',
-                 '_resolving', '_saw_pending')
+                 '_resolving', '_saw_pending', 'registry')
 
     def __init__(self, buf: io.BytesIO, *, strict: bool = True,
                  max_depth: Optional[int] = None,
-                 max_hash_work: Optional[int] = None):
+                 max_hash_work: Optional[int] = None,
+                 registry: Optional[Registry] = None) -> None:
         self.buf = buf
         self.depth = 0
         self.refs: Dict[int, Any] = {}
         self.strict = strict
         self.path: List[str] = []  # breadcrumbs para errores
-        self._fixups: Dict[int, List] = {}  # ref_id pendiente -> [callable(valor)]
+        self._fixups: Dict[int, List[Callable[[Any], None]]] = {}
         self._open_windows = 0              # slots _PENDING_SLOT vivos en refs
         self._pending_objs: Dict[int, int] = {}
         self._pending_deep_objs: Dict[int, int] = {}
-        self._resolve_queue: deque = deque()
+        self._resolve_queue: deque[Tuple[int, Any]] = deque()
         self._resolving = False
         self._saw_pending = False
         self.max_depth = _validate_limit(max_depth, MAX_DEPTH, 'max_depth')
         self._hash_remaining = _validate_limit(max_hash_work, MAX_HASH_WORK, 'max_hash_work')
+        self.registry = _validate_registry(registry)
         # id -> (objeto retenido, coste expandido, altura). No se hashea el
         # objeto al inspeccionarlo; el coste suma cada REF aunque el recorrido
         # memorice cada contenedor una sola vez.
-        self._hash_costs: Dict[int, tuple] = {}
+        self._hash_costs: Dict[int, Tuple[Any, int, int]] = {}
 
     def _check_hash_work(self, obj: Any) -> None:
         """Acota hash recursivo de builtins antes de entrar en código nativo.
@@ -924,15 +1268,19 @@ class _Decoder:
         """
         remaining = self._hash_remaining
 
-        def check(cost, height):
+        def check(cost: int, height: int) -> None:
             if cost > remaining or height > self.max_depth:
                 raise MSCDecodeError(
                     f'Límite de hash excedido en {self._path_str()} '
                     f'(max_hash_work restante: {remaining}, max_depth: {self.max_depth})'
                 )
 
-        def known(value):
-            if type(value) not in (tuple, frozenset):
+        def known(value: Any) -> Optional[Tuple[Any, int, int]]:
+            vtype: Type[Any] = type(value)
+            if not (
+                isinstance(value, (tuple, frozenset))
+                and getattr(vtype, '__hash__', None) in (tuple.__hash__, frozenset.__hash__)
+            ):
                 return (value, 1, 0)
             return self._hash_costs.get(id(value))
 
@@ -940,30 +1288,31 @@ class _Decoder:
         if metric is None:
             # Cada frame retiene solo un iterador; no expande un DAG ni copia
             # los hijos de una colección ancha para recorrerla.
-            stack = [[obj, iter(obj), 1, 1]]
+            stack: List[List[Any]] = [[obj, iter(obj), 1, 1]]
             while stack:
                 frame = stack[-1]
-                check(frame[2], max(frame[3], len(stack)))
+                check(int(frame[2]), max(int(frame[3]), len(stack)))
                 try:
                     child = next(frame[1])
                 except StopIteration:
-                    metric = (frame[0], frame[2], frame[3])
+                    metric = (frame[0], int(frame[2]), int(frame[3]))
                     self._hash_costs[id(frame[0])] = metric
                     stack.pop()
                     if stack:
                         stack[-1][2] += metric[1]
-                        stack[-1][3] = max(stack[-1][3], metric[2] + 1)
+                        stack[-1][3] = max(int(stack[-1][3]), metric[2] + 1)
                     continue
                 child_metric = known(child)
                 if child_metric is None:
                     stack.append([child, iter(child), 1, 1])
                 else:
                     frame[2] += child_metric[1]
-                    frame[3] = max(frame[3], child_metric[2] + 1)
+                    frame[3] = max(int(frame[3]), child_metric[2] + 1)
+        assert metric is not None
         check(metric[1], metric[2])
         self._hash_remaining -= metric[1]
 
-    def _set_dict_item(self, result: dict, key: Any, value: Any) -> None:
+    def _set_dict_item(self, result: Dict[Any, Any], key: Any, value: Any) -> None:
         self._check_hash_work(key)
         result[key] = value
 
@@ -994,9 +1343,10 @@ class _Decoder:
             raise MSCDecodeError('Enum sin miembros en ' + self._path_str())
         missing = cls._missing_
         function = getattr(missing, '__func__', missing)
-        flag_hooks = (_enum.Flag._missing_.__func__, _enum.IntFlag._missing_.__func__)
+        flag_hook = getattr(_enum.Flag._missing_, '__func__', _enum.Flag._missing_)
+        intflag_hook = getattr(_enum.IntFlag._missing_, '__func__', _enum.IntFlag._missing_)
         # Builtin Flag hooks also use repr(value) when it is not an integer.
-        if function in flag_hooks and not isinstance(value, int):
+        if function in (flag_hook, intflag_hook) and not isinstance(value, int):
             raise MSCDecodeError('Valor no entero para Flag en ' + self._path_str())
         result = missing(value)
         if isinstance(result, cls):
@@ -1041,14 +1391,14 @@ class _Decoder:
         return data
 
     def _read_length(self, max_val: int = MAX_COLLECTION) -> int:
-        n = struct.unpack('<I', self._read(4))[0]
+        n = int(struct.unpack('<I', self._read(4))[0])
         if n > max_val:
             raise MSCDecodeError(
                 f"Tamaño excede límite en {self._path_str()}: {n:,} > {max_val:,}"
             )
         return n
 
-    def _parse_shape(self, shape_str: str) -> tuple:
+    def _parse_shape(self, shape_str: str) -> Tuple[int, ...]:
         """Parsea 'AxBxC' a tuple de ints con dos cotas, ambas ANTES de la
         conversión cara: (1) el NÚMERO de dimensiones (`count('x')`, O(n) en C
         sin crear objetos) — sin él un shape_str de millones de 'x' dentro de
@@ -1067,7 +1417,7 @@ class _Decoder:
                 f"shape excede el número máximo de dimensiones: "
                 f"{ndim:,} > {MAX_NDARRAY_DIMS} en {self._path_str()}"
             )
-        dims = []
+        dims: List[int] = []
         for tok in shape_str.split('x'):
             if len(tok) > MAX_DIM_DIGITS:
                 raise MSCDecodeError(
@@ -1112,9 +1462,27 @@ class _Decoder:
         finally:
             self._resolving = False
 
-    def _defer(self, pending: _Pending, fixup) -> None:
+    def _defer(self, pending: _Pending, fixup: Callable[[Any], None]) -> None:
         """Programa fixup(valor) para cuando pending.ref_id se resuelva."""
         self._fixups.setdefault(pending.ref_id, []).append(fixup)
+
+    def _defer_seq_slot(
+        self, pending: _Pending, setter: Callable[[Any, int, Any], None],
+        container: Any, index: int,
+    ) -> None:
+        def _fixup(val: Any) -> None:
+            setter(container, index, val)
+
+        self._defer(pending, _fixup)
+
+    def _defer_dict_slot(
+        self, pending: _Pending, container: Dict[Any, Any], key: Any
+    ) -> None:
+        def _fixup(val: Any) -> None:
+            if container.get(key) is pending:
+                container[key] = val
+
+        self._defer(pending, _fixup)
 
     def _mark_obj_pending(self, obj: Any, *, deep: bool = False) -> None:
         oid = id(obj)
@@ -1137,25 +1505,31 @@ class _Decoder:
                 self._pending_deep_objs[oid] = drem
 
     @staticmethod
-    def _iter_subgraph_children(node: Any):
-        if isinstance(node, (list, tuple, deque, set, frozenset)):
-            return node
-        if isinstance(node, dict):
+    def _iter_subgraph_children(node: Any) -> Iterable[Any]:
+        node_type = type(node)
+        if node_type in (list, tuple, deque, set, frozenset):
+            return cast(Iterable[Any], node)
+        if node_type is dict:
             return list(node.keys()) + list(node.values())
-        if isinstance(node, _LEAF_SUBGRAPH_TYPES):
+        if node_type in _LEAF_SUBGRAPH_TYPES or isinstance(node, (Enum, type)):
             return ()
-        if _np is not None and isinstance(node, _np.ndarray):
+        if _np is not None and node_type is _np.ndarray:
             return ()
-        if _torch is not None and isinstance(node, _torch.Tensor):
+        if _torch is not None and node_type is _torch.Tensor:
             return ()
-        children = []
+        children: List[Any] = []
+        if isinstance(node, (list, tuple, deque, set, frozenset)):
+            children.extend(node)
+        elif isinstance(node, dict):
+            children.extend(dict.keys(node))
+            children.extend(dict.values(node))
         try:
             d = object.__getattribute__(node, '__dict__')
         except AttributeError:
             d = None
         if isinstance(d, dict):
             children.extend(d.values())
-        for slot in _collect_slot_names(type(node)):
+        for slot in _collect_slot_names(node_type):
             try:
                 children.append(object.__getattribute__(node, slot))
             except AttributeError:
@@ -1168,7 +1542,7 @@ class _Decoder:
         diferidos (según flags). Recorrido iterativo sin RecursionError."""
         if not self._saw_pending:
             return False
-        stack = [root]
+        stack: List[Any] = [root]
         seen: Set[int] = set()
         while stack:
             cur = stack.pop()
@@ -1190,7 +1564,7 @@ class _Decoder:
         if not self._saw_pending:
             return set()
         refs: Set[int] = set()
-        stack = [root]
+        stack: List[Any] = [root]
         seen: Set[int] = set()
         while stack:
             cur = stack.pop()
@@ -1204,11 +1578,17 @@ class _Decoder:
             stack.extend(self._iter_subgraph_children(cur))
         return refs
 
-    def _assign_obj_attr(self, obj: Any, key: str, value: Any, setter) -> None:
+    def _assign_obj_attr(
+        self,
+        obj: Any,
+        key: str,
+        value: Any,
+        setter: Callable[[Any, str, Any], None],
+    ) -> None:
         if type(value) is _Pending:
             self._mark_obj_pending(obj, deep=False)
 
-            def _apply_direct(val, o=obj, k=key, s=setter):
+            def _apply_direct(val: Any, o: Any = obj, k: str = key, s: Callable[[Any, str, Any], None] = setter) -> None:
                 self._unmark_obj_pending(o, deep=False)
                 s(o, k, val)
 
@@ -1219,7 +1599,7 @@ class _Decoder:
                 self._mark_obj_pending(obj, deep=True)
                 rem = [len(refs_needed)]
 
-                def _tick(_val, o=obj, k=key, v=value, s=setter):
+                def _tick(_val: Any, o: Any = obj, k: str = key, v: Any = value, s: Callable[[Any, str, Any], None] = setter) -> None:
                     rem[0] -= 1
                     if rem[0] == 0:
                         self._unmark_obj_pending(o, deep=True)
@@ -1231,6 +1611,50 @@ class _Decoder:
                 setter(obj, key, value)
         else:
             setter(obj, key, value)
+
+    def _validate_obj_extra(self, extra: Any, class_path: str) -> Dict[str, Any]:
+        if type(extra) is not dict:
+            raise MSCDecodeError(
+                f"Estado de objeto inválido en {class_path} en {self._path_str()}"
+            )
+        for k in extra:
+            if type(k) is not str:
+                raise MSCDecodeError(
+                    f"Clave de estado debe ser str en {class_path} en {self._path_str()}"
+                )
+        return cast(Dict[str, Any], extra)
+
+    def _apply_obj_extra(
+        self, obj: Any, cls: Type[Any], extra: Any, class_path: str
+    ) -> None:
+        extra_dict = self._validate_obj_extra(extra, class_path)
+        if not extra_dict:
+            return
+        slot_names = _collect_slot_names(cls)
+        try:
+            object.__getattribute__(obj, '__dict__')
+            has_dict = True
+        except AttributeError:
+            has_dict = False
+        if not slot_names and has_dict:
+            if self._open_windows:
+                for k, v in extra_dict.items():
+                    self._assign_obj_attr(
+                        obj, k, v,
+                        lambda o, attr, val: object.__getattribute__(o, '__dict__').__setitem__(attr, val),
+                    )
+            else:
+                object.__getattribute__(obj, '__dict__').update(extra_dict)
+        else:
+            slot_set = set(slot_names)
+            for k, v in extra_dict.items():
+                if k in slot_set or not has_dict:
+                    self._assign_obj_attr(obj, k, v, setattr)
+                else:
+                    self._assign_obj_attr(
+                        obj, k, v,
+                        lambda o, attr, val: object.__getattribute__(o, '__dict__').__setitem__(attr, val),
+                    )
 
     def assert_fully_resolved(self, result: Any) -> Any:
         """Rechaza payloads que dejaron refs sin resolver. Un payload
@@ -1246,6 +1670,406 @@ class _Decoder:
             )
         return result
 
+    def _decode_immutable_subclass(
+        self, ref_id: int, cls: Type[Any], class_path: str
+    ) -> Any:
+        self.path.append(class_path.rsplit('.', 1)[-1])
+        state = self.decode()
+        self.path.pop()
+        if type(state) is _Pending:
+            raise MSCDecodeError(
+                f"El estado de {class_path} referencia un contenedor "
+                f"en construcción en {self._path_str()} — irresoluble"
+            )
+        if type(state) is not dict:
+            raise MSCDecodeError(
+                f"Estado de objeto inválido en {class_path} en {self._path_str()}"
+            )
+
+        if issubclass(cls, tuple):
+            if set(state.keys()) != {'__tuple__', '__state__'}:
+                raise MSCDecodeError(
+                    f"Estado de subclase tuple inválido en {class_path} en {self._path_str()}"
+                )
+            items = state['__tuple__']
+            extra = state['__state__']
+            if type(items) is not list or len(items) > MAX_COLLECTION:
+                raise MSCDecodeError(
+                    f"Items de subclase tuple inválidos en {class_path} en {self._path_str()}"
+                )
+            self._validate_obj_extra(extra, class_path)
+            fields = getattr(cls, '_fields', None)
+            if fields is not None and len(items) != len(fields):
+                raise MSCDecodeError(
+                    f"Número de campos inválido para {class_path}: "
+                    f"esperaba {len(fields)}, obtuvo {len(items)}"
+                )
+            pending_slots = [i for i, item in enumerate(items) if type(item) is _Pending]
+            if not pending_slots:
+                built = tuple.__new__(cls, items)
+                self._apply_obj_extra(built, cls, extra, class_path)
+                self._resolve_ref(ref_id, built)
+                return built
+            remaining = [len(pending_slots)]
+
+            def _fill_tuple_slot(idx: int) -> Callable[[Any], None]:
+                def _fixup(value: Any) -> None:
+                    items[idx] = value
+                    remaining[0] -= 1
+                    if remaining[0] == 0:
+                        final_obj = tuple.__new__(cls, items)
+                        self._apply_obj_extra(final_obj, cls, extra, class_path)
+                        self._resolve_ref(ref_id, final_obj)
+                return _fixup
+
+            for idx in pending_slots:
+                self._defer(items[idx], _fill_tuple_slot(idx))
+            return _Pending(ref_id)
+
+        if issubclass(cls, frozenset):
+            if set(state.keys()) != {'__items__', '__state__'}:
+                raise MSCDecodeError(
+                    f"Estado de subclase frozenset inválido en {class_path} en {self._path_str()}"
+                )
+            items = state['__items__']
+            extra = state['__state__']
+            if type(items) is not list or len(items) > MAX_COLLECTION:
+                raise MSCDecodeError(
+                    f"Items de subclase frozenset inválidos en {class_path} en {self._path_str()}"
+                )
+            self._validate_obj_extra(extra, class_path)
+            for item in items:
+                if type(item) is _Pending or (
+                    self._open_windows
+                    and self._contains_pending(item, include_deferred_objs=True)
+                ):
+                    raise MSCDecodeError(
+                        f"frozenset referencia un contenedor en construcción en "
+                        f"{self._path_str()} — payload corrupto o forjado"
+                    )
+                self._check_hash_work(item)
+            built_fs = frozenset.__new__(cls, items)
+            self._apply_obj_extra(built_fs, cls, extra, class_path)
+            self._resolve_ref(ref_id, built_fs)
+            return built_fs
+
+        for base_cls in (int, float, complex, str, bytes):
+            if issubclass(cls, base_cls):
+                if set(state.keys()) != {'__value__', '__state__'}:
+                    raise MSCDecodeError(
+                        f"Estado de subclase {base_cls.__name__} inválido en "
+                        f"{class_path} en {self._path_str()}"
+                    )
+                val = state['__value__']
+                extra = state['__state__']
+                if type(val) is not base_cls:
+                    raise MSCDecodeError(
+                        f"Valor de subclase {base_cls.__name__} inválido en "
+                        f"{class_path} en {self._path_str()}"
+                    )
+                self._validate_obj_extra(extra, class_path)
+                built_prim = cast(Any, base_cls).__new__(cls, val)
+                self._apply_obj_extra(built_prim, cls, extra, class_path)
+                self._resolve_ref(ref_id, built_prim)
+                return built_prim
+
+        raise MSCDecodeError(f"Subclase inmutable no soportada: {class_path}")
+
+    def _populate_dict_subclass(
+        self,
+        obj: Any,
+        is_ordered: bool,
+        items: List[Any],
+        class_path: str,
+    ) -> None:
+        for pair in items:
+            if type(pair) not in (tuple, list) or len(pair) != 2:
+                raise MSCDecodeError(
+                    f"Par inválido en subclase dict {class_path} en {self._path_str()}"
+                )
+            k, v = pair
+            if type(k) is _Pending or (
+                self._open_windows
+                and self._contains_pending(k, include_deferred_objs=True)
+            ):
+                raise MSCDecodeError(
+                    f"clave de dict referencia un contenedor en construcción en "
+                    f"{self._path_str()} — payload corrupto o forjado"
+                )
+            self._check_hash_work(k)
+            if is_ordered:
+                OrderedDict.__setitem__(obj, k, v)
+            else:
+                dict.__setitem__(obj, k, v)
+
+    def _decode_mutable_subclass(
+        self, ref_id: int, cls: Type[Any], class_path: str
+    ) -> Any:
+        obj: Any
+        if issubclass(cls, OrderedDict):
+            obj = OrderedDict.__new__(cls)
+        elif issubclass(cls, defaultdict):
+            obj = defaultdict.__new__(cls)
+        elif issubclass(cls, dict):
+            obj = dict.__new__(cls)
+        elif issubclass(cls, list):
+            obj = list.__new__(cls)
+        elif issubclass(cls, set):
+            obj = set.__new__(cls)
+        elif issubclass(cls, deque):
+            obj = deque.__new__(cls)
+        elif issubclass(cls, bytearray):
+            obj = bytearray.__new__(cls)
+        else:
+            raise MSCDecodeError(f"Subclase mutable no soportada: {class_path}")
+
+        self._resolve_ref(ref_id, obj)
+        self.path.append(class_path.rsplit('.', 1)[-1])
+        state = self.decode()
+        self.path.pop()
+        if type(state) is _Pending:
+            raise MSCDecodeError(
+                f"El estado de {class_path} referencia un contenedor "
+                f"en construcción en {self._path_str()} — irresoluble"
+            )
+        if type(state) is not dict:
+            raise MSCDecodeError(
+                f"Estado de objeto inválido en {class_path} en {self._path_str()}"
+            )
+
+        if issubclass(cls, dict):
+            if issubclass(cls, defaultdict):
+                if set(state.keys()) != {'__items__', '__default_factory__', '__state__'}:
+                    raise MSCDecodeError(
+                        f"Estado de defaultdict inválido en {class_path} en {self._path_str()}"
+                    )
+                df_key = state['__default_factory__']
+                if df_key is None:
+                    obj.default_factory = None
+                elif type(df_key) is str:
+                    df_fn = _SAFE_DEFAULT_FACTORIES.get(df_key)
+                    if df_fn is None:
+                        df_cls = (
+                            self.registry.resolve(df_key)
+                            if self.strict
+                            else self.registry.get(df_key)
+                        )
+                        if df_cls is None or not isinstance(df_cls, type):
+                            raise MSCSecurityError(
+                                f"default_factory no registrada: {df_key!r}"
+                            )
+                        df_fn = df_cls
+                    obj.default_factory = df_fn
+                else:
+                    raise MSCDecodeError(
+                        f"__default_factory__ inválido en {class_path} en {self._path_str()}"
+                    )
+            else:
+                if set(state.keys()) != {'__items__', '__state__'}:
+                    raise MSCDecodeError(
+                        f"Estado de subclase dict inválido en {class_path} en {self._path_str()}"
+                    )
+            items = state['__items__']
+            extra = state['__state__']
+            if type(items) is not list or len(items) > MAX_COLLECTION:
+                raise MSCDecodeError(
+                    f"Items de subclase dict inválidos en {class_path} en {self._path_str()}"
+                )
+            self._validate_obj_extra(extra, class_path)
+            is_ordered = issubclass(cls, OrderedDict)
+            pending_indices = [i for i, pair in enumerate(items) if type(pair) is _Pending]
+            if not pending_indices:
+                self._populate_dict_subclass(obj, is_ordered, items, class_path)
+            else:
+                self._mark_obj_pending(obj, deep=True)
+                remaining = [len(pending_indices)]
+
+                def _finalize_dict(_val: Any) -> None:
+                    remaining[0] -= 1
+                    if remaining[0] == 0:
+                        self._unmark_obj_pending(obj, deep=True)
+                        self._populate_dict_subclass(obj, is_ordered, items, class_path)
+
+                for idx in pending_indices:
+                    self._defer(items[idx], _finalize_dict)
+            self._apply_obj_extra(obj, cls, extra, class_path)
+            return obj
+
+        if issubclass(cls, list):
+            if set(state.keys()) != {'__items__', '__state__'}:
+                raise MSCDecodeError(
+                    f"Estado de subclase list inválido en {class_path} en {self._path_str()}"
+                )
+            items = state['__items__']
+            extra = state['__state__']
+            if type(items) is not list or len(items) > MAX_COLLECTION:
+                raise MSCDecodeError(
+                    f"Items de subclase list inválidos en {class_path} en {self._path_str()}"
+                )
+            self._validate_obj_extra(extra, class_path)
+            list.extend(obj, items)
+            if self._open_windows:
+                for i, item in enumerate(items):
+                    if type(item) is _Pending:
+                        self._defer_seq_slot(item, list.__setitem__, obj, i)
+            self._apply_obj_extra(obj, cls, extra, class_path)
+            return obj
+
+        if issubclass(cls, deque):
+            if set(state.keys()) != {'__items__', '__maxlen__', '__state__'}:
+                raise MSCDecodeError(
+                    f"Estado de subclase deque inválido en {class_path} en {self._path_str()}"
+                )
+            items = state['__items__']
+            maxlen = state['__maxlen__']
+            extra = state['__state__']
+            if type(items) is not list or len(items) > MAX_COLLECTION:
+                raise MSCDecodeError(
+                    f"Items de subclase deque inválidos en {class_path} en {self._path_str()}"
+                )
+            if maxlen is not None and (type(maxlen) is not int or maxlen < 0):
+                raise MSCDecodeError(
+                    f"maxlen inválido en {class_path} en {self._path_str()}"
+                )
+            if maxlen is not None and len(items) > maxlen:
+                raise MSCDecodeError(
+                    f"Deque count ({len(items):,}) excede maxlen ({maxlen:,}) en {self._path_str()}"
+                )
+            self._validate_obj_extra(extra, class_path)
+            deque.__init__(obj, (), maxlen)
+            deque.extend(obj, items)
+            if self._open_windows:
+                for i, item in enumerate(items):
+                    if type(item) is _Pending:
+                        self._defer_seq_slot(item, deque.__setitem__, obj, i)
+            self._apply_obj_extra(obj, cls, extra, class_path)
+            return obj
+
+        if issubclass(cls, set):
+            if set(state.keys()) != {'__items__', '__state__'}:
+                raise MSCDecodeError(
+                    f"Estado de subclase set inválido en {class_path} en {self._path_str()}"
+                )
+            items = state['__items__']
+            extra = state['__state__']
+            if type(items) is not list or len(items) > MAX_COLLECTION:
+                raise MSCDecodeError(
+                    f"Items de subclase set inválidos en {class_path} en {self._path_str()}"
+                )
+            self._validate_obj_extra(extra, class_path)
+            for item in items:
+                if type(item) is _Pending or (
+                    self._open_windows
+                    and self._contains_pending(item, include_deferred_objs=True)
+                ):
+                    raise MSCDecodeError(
+                        f"set contiene una referencia a un contenedor en construcción en "
+                        f"{self._path_str()} — payload corrupto o forjado"
+                    )
+                self._check_hash_work(item)
+                set.add(obj, item)
+            self._apply_obj_extra(obj, cls, extra, class_path)
+            return obj
+
+        if set(state.keys()) != {'__bytes__', '__state__'}:
+            raise MSCDecodeError(
+                f"Estado de subclase bytearray inválido en {class_path} en {self._path_str()}"
+            )
+        raw_bytes = state['__bytes__']
+        extra = state['__state__']
+        if type(raw_bytes) is not bytes or len(raw_bytes) > MAX_STRING:
+            raise MSCDecodeError(
+                f"Bytes de subclase bytearray inválidos en {class_path} en {self._path_str()}"
+            )
+        self._validate_obj_extra(extra, class_path)
+        bytearray.extend(obj, raw_bytes)
+        self._apply_obj_extra(obj, cls, extra, class_path)
+        return obj
+
+    def _decode_obj(self) -> Any:
+        # Reserva el slot ANTES de decodificar hijos (mismo orden que
+        # el encoder).
+        ref_id = self._reserve_ref()
+
+        class_path = self._decode_str(MAX_CLASS_PATH)
+
+        cls = self.registry.resolve(class_path) if self.strict else self.registry.get(class_path)
+
+        if cls is None:
+            # strict=False + clase no registrada: dict fallback. Se
+            # publica ANTES de decodificar el estado para que los
+            # ciclos hacia el objeto resuelvan contra el fallback.
+            fallback: Dict[str, Any] = {'__class__': class_path, '__state__': None}
+            self._resolve_ref(ref_id, fallback)
+            self.path.append(class_path.rsplit('.', 1)[-1])
+            state = self.decode()
+            self.path.pop()
+            self._assign_obj_attr(
+                fallback, '__state__', state,
+                lambda o, attr, val: o.__setitem__(attr, val),
+            )
+            return fallback
+
+        generated_state = _generated_dataclass_state(cls)
+        has_custom_setstate = not generated_state and any(
+            '__setstate__' in c.__dict__ for c in cls.__mro__[:-1]
+            if c is not object
+        )
+
+        if not has_custom_setstate and not dataclasses.is_dataclass(cls):
+            if issubclass(cls, (tuple, frozenset, int, float, complex, str, bytes)):
+                return self._decode_immutable_subclass(ref_id, cls, class_path)
+            if issubclass(cls, (dict, list, set, deque, bytearray)):
+                return self._decode_mutable_subclass(ref_id, cls, class_path)
+
+        # La instancia se crea y publica ANTES de decodificar el
+        # estado: los _REF del estado hacia el objeto reciben la
+        # instancia real (identidad primero, estado después — misma
+        # semántica que pickle en grafos cíclicos).
+        obj = cast(Any, cls).__new__(cls)
+        self._resolve_ref(ref_id, obj)
+        self.path.append(class_path.rsplit('.', 1)[-1])
+        state = self.decode()
+        self.path.pop()
+
+        if type(state) is _Pending:
+            raise MSCDecodeError(
+                f"El estado de {class_path} referencia un contenedor "
+                f"en construcción en {self._path_str()} — irresoluble"
+            )
+        if has_custom_setstate:
+            if self._open_windows and self._contains_pending(state, include_deep_objs=True):
+                raise MSCDecodeError(
+                    f"El estado de {class_path} contiene referencias a "
+                    f"una tupla en construcción y la clase define "
+                    f"__setstate__: los huecos no pueden parchearse a "
+                    f"través de él. Rompe el ciclo por un contenedor "
+                    f"mutable o elimina __setstate__."
+                )
+            obj.__setstate__(state)
+        elif dataclasses.is_dataclass(cls):
+            fields = [f.name for f in dataclasses.fields(cls)]
+            if generated_state and type(state) in (list, tuple):
+                if len(state) != len(fields):
+                    raise MSCDecodeError('Estado legacy de dataclass tiene longitud inválida')
+                state = dict(zip(fields, state))
+            if type(state) is not dict:
+                raise MSCDecodeError(
+                    f"Estado de dataclass inválido en {class_path} en {self._path_str()}"
+                )
+            field_names = set(fields).union(_collect_slot_names(cls))
+            for k, v in state.items():
+                if type(k) is not str or k not in field_names:
+                    raise MSCDecodeError(
+                        f"Clave de estado no es un field ni slot de la dataclass "
+                        f"{class_path} en {self._path_str()} — payload "
+                        f"manipulado"
+                    )
+                self._assign_obj_attr(obj, k, v, object.__setattr__)
+        else:
+            self._apply_obj_extra(obj, cls, state, class_path)
+        return obj
+
     def _decode(self) -> Any:
         tag = self._read(1)
 
@@ -1256,7 +2080,7 @@ class _Decoder:
             return self._read(1) == b'\x01'
 
         if tag == _INT:
-            n = struct.unpack('<H', self._read(2))[0]
+            n = int(struct.unpack('<H', self._read(2))[0])
             if n > MAX_INT_BYTES:
                 raise MSCDecodeError(
                     f"Entero demasiado grande: {n:,} bytes "
@@ -1272,17 +2096,13 @@ class _Decoder:
             return complex(r, i)
 
         if tag == _REF:
-            ref_id = struct.unpack('<I', self._read(4))[0]
+            ref_id = int(struct.unpack('<I', self._read(4))[0])
             if ref_id not in self.refs:
                 raise MSCDecodeError(
                     f"Referencia inválida: {ref_id} en {self._path_str()}"
                 )
             val = self.refs[ref_id]
             if val is _PENDING_SLOT:
-                # Ref hacia un ancestro aún en construcción: se entrega un
-                # sentinela y cada sitio de inserción registra un fix-up
-                # (contenedores mutables) o falla cerrado (posiciones
-                # hasheadas, donde parchear es imposible).
                 self._saw_pending = True
                 return _Pending(ref_id)
             return val
@@ -1316,38 +2136,55 @@ class _Decoder:
             return Path(s)
 
         if tag == _DATETIME:
-            n = struct.unpack('<H', self._read(2))[0]
+            n = int(struct.unpack('<H', self._read(2))[0])
             s = self._read(n).decode('utf-8')
-            return datetime.fromisoformat(s)
+            iso_str, fold_val, tz_key = _parse_temporal_meta(s)
+            dt = datetime.fromisoformat(iso_str)
+            if tz_key is not None:
+                try:
+                    zi: Optional[ZoneInfo] = ZoneInfo(tz_key)
+                except ZoneInfoNotFoundError:
+                    zi = None
+                if zi is not None:
+                    dt = dt.replace(tzinfo=zi)
+            if fold_val is not None:
+                dt = dt.replace(fold=fold_val)
+            return dt
 
         if tag == _DATE:
             y, m, d = struct.unpack('<HBB', self._read(4))
             return date(y, m, d)
 
         if tag == _TIME:
-            n = struct.unpack('<H', self._read(2))[0]
+            n = int(struct.unpack('<H', self._read(2))[0])
             s = self._read(n).decode('utf-8')
-            return time.fromisoformat(s)
+            iso_str, fold_val, tz_key = _parse_temporal_meta(s)
+            t_val = time.fromisoformat(iso_str)
+            if tz_key is not None:
+                try:
+                    zi_t: Optional[ZoneInfo] = ZoneInfo(tz_key)
+                except ZoneInfoNotFoundError:
+                    zi_t = None
+                if zi_t is not None:
+                    t_val = t_val.replace(tzinfo=zi_t)
+            if fold_val is not None:
+                t_val = t_val.replace(fold=fold_val)
+            return t_val
 
         if tag == _TIMEDELTA2:
-            # v2.2: tag dedicado, sin ambiguedad
             days, secs, us = struct.unpack('<iiI', self._read(12))
             return timedelta(days=days, seconds=secs, microseconds=us)
 
         if tag == _TIMEDELTA:
-            # Legacy: payloads v2.0/v2.1 usaban el mismo tag para 2 formatos.
-            # Heuristica: v2.1 = (days:i4, seconds:i4, microseconds:U4)
-            #             v2.0 = (days:i4, total_seconds:f8)
             raw12 = self._read(12)
             days_21, secs_21, us_21 = struct.unpack('<iiI', raw12)
             if 0 <= secs_21 < 86400 and us_21 < 1_000_000:
                 return timedelta(days=days_21, seconds=secs_21, microseconds=us_21)
-            # Fallback v2.0
             _days_20, total_20 = struct.unpack('<id', raw12)
             return timedelta(seconds=total_20)
 
         if tag == _DECIMAL:
-            n = struct.unpack('<H', self._read(2))[0]
+            n = int(struct.unpack('<H', self._read(2))[0])
             s = self._read(n).decode('utf-8')
             return Decimal(s)
 
@@ -1360,51 +2197,37 @@ class _Decoder:
                 self._open_windows
                 and self._contains_pending(value, include_deferred_objs=True)
             ):
-                # Sin este chequeo, en strict=False el sentinela escaparía
-                # dentro del dict {'__enum__', '__value__'} sin fix-up
-                # registrado (fuga silenciosa de un placeholder al usuario).
                 raise MSCDecodeError(
                     f"Enum value referencia un contenedor en construcción "
                     f"en {self._path_str()} — payload corrupto o forjado"
                 )
-            cls = _get_registered(class_path) if self.strict else _registry.get(class_path)
+            cls = self.registry.resolve(class_path) if self.strict else self.registry.get(class_path)
             if cls is not None:
-                # El tag ENUM solo debe reconstruir Enums. Sin este chequeo,
-                # un payload puede apuntar a CUALQUIER clase registrada y
-                # forzar cls(value) con value del atacante — confusión de
-                # tipos que invoca el constructor fuera del modelo previsto.
                 if not (isinstance(cls, type) and issubclass(cls, Enum)):
                     raise MSCSecurityError(
                         f"Tag ENUM referencia clase no-Enum: {class_path!r}. "
                         f"Posible confusión de tipos."
                     )
                 return self._resolve_enum(cls, value)
-            else:
-                return {'__enum__': class_path, '__value__': value}
+            return {'__enum__': class_path, '__value__': value}
 
         if tag == _LIST:
             n = self._read_length()
-            result = []
-            self._store_ref(result)
+            res_list: List[Any] = []
+            self._store_ref(res_list)
             for i in range(n):
                 self.path.append(f'[{i}]')
                 item = self.decode()
                 self.path.pop()
-                result.append(item)
+                res_list.append(item)
                 if type(item) is _Pending:
-                    # Hueco hacia una tupla ancestro en construcción:
-                    # se parchea cuando esta se materialice.
-                    self._defer(item, lambda v, c=result, k=i: c.__setitem__(k, v))
-            return result
+                    self._defer_seq_slot(item, list.__setitem__, res_list, i)
+            return res_list
 
         if tag == _TUPLE:
             n = self._read_length()
-            # Reserva el slot ANTES de decodificar hijos (mismo orden que
-            # el encoder). La tupla no existe hasta tener todos sus items:
-            # los _REF hacia ella durante esta ventana reciben un sentinela
-            # y se resuelven vía fix-ups al materializarla.
             ref_id = self._reserve_ref()
-            items = []
+            items: List[Any] = []
             has_pending = False
             for i in range(n):
                 self.path.append(f'({i})')
@@ -1414,18 +2237,15 @@ class _Decoder:
                 if type(item) is _Pending:
                     has_pending = True
             if not has_pending:
-                t = tuple(items)
-                self._resolve_ref(ref_id, t)
-                return t
-            # Algún item referencia un ancestro aún en construcción: esta
-            # tupla queda pendiente y se materializa (en cascada) cuando
-            # el último ancestro pendiente se resuelva.
+                tup_val = tuple(items)
+                self._resolve_ref(ref_id, tup_val)
+                return tup_val
             pending_slots = [i for i, item in enumerate(items)
                              if type(item) is _Pending]
             remaining = [len(pending_slots)]
 
-            def _fill_slot(idx):
-                def _fixup(value):
+            def _fill_slot(idx: int) -> Callable[[Any], None]:
+                def _fixup(value: Any) -> None:
                     items[idx] = value
                     remaining[0] -= 1
                     if remaining[0] == 0:
@@ -1438,32 +2258,28 @@ class _Decoder:
 
         if tag == _FROZENSET:
             n = self._read_length()
-            # Reserva el slot ANTES de decodificar hijos (mismo orden que
-            # el encoder).
             ref_id = self._reserve_ref()
-            items = []
+            fs_items: List[Any] = []
             for _ in range(n):
                 item = self.decode()
                 if type(item) is _Pending or (
                     self._open_windows
                     and self._contains_pending(item, include_deferred_objs=True)
                 ):
-                    # Un frozenset legítimo no puede referenciar un contenedor
-                    # en construcción: exigiría hashear un ciclo (inconstruible).
                     raise MSCDecodeError(
                         f"frozenset referencia un contenedor en construcción en "
                         f"{self._path_str()} — payload corrupto o forjado"
                     )
                 self._check_hash_work(item)
-                items.append(item)
-            result = frozenset(items)
-            self._resolve_ref(ref_id, result)
-            return result
+                fs_items.append(item)
+            res_fset = frozenset(fs_items)
+            self._resolve_ref(ref_id, res_fset)
+            return res_fset
 
         if tag == _SET:
             n = self._read_length()
-            result = set()
-            self._store_ref(result)
+            res_set: Set[Any] = set()
+            self._store_ref(res_set)
             for _ in range(n):
                 item = self.decode()
                 if type(item) is _Pending or (
@@ -1476,13 +2292,13 @@ class _Decoder:
                         f"corrupto o forjado"
                     )
                 self._check_hash_work(item)
-                result.add(item)
-            return result
+                res_set.add(item)
+            return res_set
 
         if tag == _DICT:
             n = self._read_length()
-            result = {}
-            self._store_ref(result)
+            res_dict: Dict[Any, Any] = {}
+            self._store_ref(res_dict)
             for i in range(n):
                 k = self.decode()
                 if type(k) is _Pending or (
@@ -1497,15 +2313,10 @@ class _Decoder:
                 self.path.append(f'[item {i}]')
                 v = self.decode()
                 self.path.pop()
-                self._set_dict_item(result, k, v)
+                self._set_dict_item(res_dict, k, v)
                 if type(v) is _Pending:
-                    self._defer(
-                        v,
-                        lambda val, c=result, key=k, p=v: (
-                            c.__setitem__(key, val) if c.get(key) is p else None
-                        ),
-                    )
-            return result
+                    self._defer_dict_slot(v, res_dict, k)
+            return res_dict
 
         if tag == _NDARRAY:
             if _np is None:
@@ -1546,175 +2357,43 @@ class _Decoder:
             shape = self._parse_shape(shape_str)
             n = self._read_length(MAX_SIZE)
             raw = self._read(n)
+            tensor_val: Any
             if dtype_str == 'bfloat16':
                 arr = _np.frombuffer(raw, dtype=_np.dtype('<i2')).astype(_np.int16, copy=True).reshape(shape)
-                t = _torch.from_numpy(arr).view(_torch.bfloat16)
+                tensor_val = _torch.from_numpy(arr).view(_torch.bfloat16)
             else:
                 arr = _np.frombuffer(raw, dtype=_np.dtype(dtype_str)).copy().reshape(shape)
-                t = _torch.from_numpy(arr)
+                tensor_val = _torch.from_numpy(arr)
             if requires_grad:
-                t = t.requires_grad_(True)
-            return self._store_ref(t)
+                tensor_val = tensor_val.requires_grad_(True)
+            return self._store_ref(tensor_val)
 
         if tag == _DEQUE:
-            maxlen_raw = struct.unpack('<i', self._read(4))[0]
+            maxlen_raw = int(struct.unpack('<i', self._read(4))[0])
             if maxlen_raw < -1:
                 raise MSCDecodeError(
                     f"maxlen inválido para deque: {maxlen_raw} en {self._path_str()}"
                 )
             maxlen = None if maxlen_raw == -1 else maxlen_raw
             n = self._read_length()
-            # Prevenir CPU exhaustion: no decodear más items de los que
-            # el deque puede retener. Un payload con maxlen=1, count=10M
-            # forzaría decodear 10M items descartando 9,999,999.
             if maxlen is not None and n > maxlen:
                 raise MSCDecodeError(
                     f"Deque count ({n:,}) excede maxlen ({maxlen:,}) "
                     f"en {self._path_str()} — posible payload adversarial"
                 )
-            result = deque(maxlen=maxlen)
-            self._store_ref(result)
+            res_deque: deque[Any] = deque(maxlen=maxlen)
+            self._store_ref(res_deque)
             for i in range(n):
                 self.path.append(f'[{i}]')
                 item = self.decode()
                 self.path.pop()
-                result.append(item)
+                res_deque.append(item)
                 if type(item) is _Pending:
-                    # Índices estables: n <= maxlen ya está validado, así
-                    # que ningún append desplaza items ya insertados.
-                    self._defer(item, lambda v, c=result, k=i: c.__setitem__(k, v))
-            return result
+                    self._defer_seq_slot(item, deque.__setitem__, res_deque, i)
+            return res_deque
 
         if tag == _OBJ:
-            # Reserva el slot ANTES de decodificar hijos (mismo orden que
-            # el encoder).
-            ref_id = self._reserve_ref()
-
-            class_path = self._decode_str(MAX_CLASS_PATH)
-
-            if self.strict:
-                cls = _get_registered(class_path)
-            else:
-                cls = _registry.get(class_path)
-
-            if cls is None:
-                # strict=False + clase no registrada: dict fallback. Se
-                # publica ANTES de decodificar el estado para que los
-                # ciclos hacia el objeto resuelvan contra el fallback.
-                fallback = {'__class__': class_path, '__state__': None}
-                self._resolve_ref(ref_id, fallback)
-                self.path.append(class_path.rsplit('.', 1)[-1])
-                state = self.decode()
-                self.path.pop()
-                self._assign_obj_attr(
-                    fallback, '__state__', state,
-                    lambda o, attr, val: o.__setitem__(attr, val),
-                )
-                return fallback
-
-            # La instancia se crea y publica ANTES de decodificar el
-            # estado: los _REF del estado hacia el objeto reciben la
-            # instancia real (identidad primero, estado después — misma
-            # semántica que pickle en grafos cíclicos).
-            obj = cls.__new__(cls)
-            self._resolve_ref(ref_id, obj)
-            self.path.append(class_path.rsplit('.', 1)[-1])
-            state = self.decode()
-            self.path.pop()
-
-            if type(state) is _Pending:
-                raise MSCDecodeError(
-                    f"El estado de {class_path} referencia un contenedor "
-                    f"en construcción en {self._path_str()} — irresoluble"
-                )
-            generated_state = _generated_dataclass_state(cls)
-            if not generated_state and any(
-                '__setstate__' in c.__dict__ for c in type(obj).__mro__[:-1]
-                if c is not object
-            ):
-                if self._open_windows and self._contains_pending(state, include_deep_objs=True):
-                    raise MSCDecodeError(
-                        f"El estado de {class_path} contiene referencias a "
-                        f"una tupla en construcción y la clase define "
-                        f"__setstate__: los huecos no pueden parchearse a "
-                        f"través de él. Rompe el ciclo por un contenedor "
-                        f"mutable o elimina __setstate__."
-                    )
-                obj.__setstate__(state)
-            elif dataclasses.is_dataclass(cls):
-                # object.__setattr__ (no setattr) para que las dataclasses
-                # frozen — cuyo __setattr__ lanza FrozenInstanceError — hagan
-                # round-trip. Es lo que usa el __init__ generado de la dataclass.
-                # Un valor pendiente NUNCA se asigna: la primera (y única)
-                # asignación la hace el fix-up con el valor real, para que
-                # descriptors/__setattr__ de usuario jamás vean el sentinela.
-                # Las claves se filtran contra fields y slots declarados (fail-
-                # closed): una clave espuria del payload no es un field, y sin
-                # este filtro '__dict__' reemplazaría el dict de instancia
-                # entero (clobbering/aliasing) y el nombre de una @property
-                # invocaría su setter con datos del atacante — fuera del modelo
-                # "solo __setstate__ se ejecuta". Paridad con la rama slots.
-                fields = [f.name for f in dataclasses.fields(cls)]
-                # Compatibilidad con listas field-only escritas por 2.5.1
-                # para dataclasses frozen+slots con hooks autogenerados.
-                if generated_state and type(state) in (list, tuple):
-                    if len(state) != len(fields):
-                        raise MSCDecodeError('Estado legacy de dataclass tiene longitud inválida')
-                    state = dict(zip(fields, state))
-                if type(state) is not dict:
-                    raise MSCDecodeError(
-                        f"Estado de dataclass inválido en {class_path} en {self._path_str()}"
-                    )
-                field_names = set(fields).union(_collect_slot_names(cls))
-                for k, v in state.items():
-                    if type(k) is not str or k not in field_names:
-                        raise MSCDecodeError(
-                            f"Clave de estado no es un field ni slot de la dataclass "
-                            f"{class_path} en {self._path_str()} — payload "
-                            f"manipulado"
-                        )
-                    self._assign_obj_attr(obj, k, v, object.__setattr__)
-            else:
-                if type(state) is not dict:
-                    raise MSCDecodeError(
-                        f"Estado de objeto inválido en {class_path} en {self._path_str()}"
-                    )
-                for k in state:
-                    if type(k) is not str:
-                        raise MSCDecodeError(
-                            f"Clave de estado debe ser str en {class_path} en {self._path_str()}"
-                        )
-                slot_names = _collect_slot_names(cls)
-                has_dict = hasattr(obj, '__dict__')
-                if not slot_names and has_dict:
-                    # Camino común: clase solo-__dict__.
-                    if self._open_windows:
-                        for k, v in state.items():
-                            self._assign_obj_attr(
-                                obj, k, v,
-                                lambda o, attr, val: o.__dict__.__setitem__(attr, val),
-                            )
-                    else:
-                        obj.__dict__.update(state)
-                else:
-                    # Clases con __slots__ (puras o híbridas) o sin __dict__:
-                    # cada clave va a su almacén. Los slots se asignan vía su
-                    # descriptor (setattr; escribirlos en obj.__dict__ los
-                    # dejaría sombreados e inaccesibles) y el resto va
-                    # directo al __dict__ de instancia — nunca por setattr,
-                    # que con una clave espuria '__dict__' REEMPLAZARÍA el
-                    # dict del objeto entero. En slots puros, una clave
-                    # no-slot cae a setattr y falla cerrado (AttributeError).
-                    slot_set = set(slot_names)
-                    for k, v in state.items():
-                        if k in slot_set or not has_dict:
-                            self._assign_obj_attr(obj, k, v, setattr)
-                        else:
-                            self._assign_obj_attr(
-                                obj, k, v,
-                                lambda o, attr, val: o.__dict__.__setitem__(attr, val),
-                            )
-            return obj
+            return self._decode_obj()
 
         raise MSCDecodeError(
             f"Tag desconocido: {tag!r} en {self._path_str()}"
@@ -1735,7 +2414,8 @@ class _Decoder:
 
 def dumps(obj: Any, *, with_crc: bool = False,
           hmac_key: Optional[bytes] = None,
-          max_depth: Optional[int] = None) -> bytes:
+          max_depth: Optional[int] = None,
+          registry: Optional[Registry] = None) -> bytes:
     """
     Serializa obj a bytes.
 
@@ -1747,7 +2427,9 @@ def dumps(obj: Any, *, with_crc: bool = False,
     max_depth: profundidad máxima de anidamiento (default MAX_DEPTH). Este
                parámetro es el knob soportado; reasignar mscs.MAX_DEPTH no
                tiene efecto.
+    registry: registro aislado opcional (default registro global).
     """
+    reg = _validate_registry(registry)
     hmac_key = _validate_hmac_key(hmac_key)
     _validate_limit(max_depth, MAX_DEPTH, 'max_depth')
     if with_crc and hmac_key is not None:
@@ -1763,7 +2445,7 @@ def dumps(obj: Any, *, with_crc: bool = False,
     if hmac_key is not None:
         flags |= 0x02
     buf.write(struct.pack('B', flags))
-    enc = _Encoder(buf, max_depth=max_depth)
+    enc = _Encoder(buf, max_depth=max_depth, registry=reg)
     enc.encode(obj)
     data = buf.getvalue()
     if with_crc:
@@ -1779,7 +2461,8 @@ def loads(data: bytes, *, strict: bool = True,
           hmac_key: Optional[bytes] = None,
           max_size: Optional[int] = None,
           max_depth: Optional[int] = None,
-          max_hash_work: Optional[int] = None) -> Any:
+          max_hash_work: Optional[int] = None,
+          registry: Optional[Registry] = None) -> Any:
     """
     Deserializa bytes a objeto.
 
@@ -1797,11 +2480,13 @@ def loads(data: bytes, *, strict: bool = True,
                    Cuenta nodos expandidos de tuples/frozensets y un nodo
                    por clave/item escalar. No limita métodos de clases
                    registradas ni el coste de colisiones de hash.
+    registry: registro aislado opcional (default registro global).
 
     max_size y max_depth son los knobs soportados; reasignar mscs.MAX_SIZE /
     mscs.MAX_DEPTH no tiene efecto (son nombres re-exportados, no los globals
     que lee _core).
     """
+    reg = _validate_registry(registry)
     hmac_key = _validate_hmac_key(hmac_key)
     size_limit = _validate_limit(max_size, MAX_SIZE, 'max_size')
     _validate_limit(max_depth, MAX_DEPTH, 'max_depth')
@@ -1835,7 +2520,13 @@ def loads(data: bytes, *, strict: bool = True,
         buf.seek(5)
         # Respeta el strict del llamante: forzar strict=False sería otro
         # downgrade silencioso de la política de seguridad solicitada.
-        dec = _Decoder(buf, strict=strict, max_depth=max_depth, max_hash_work=max_hash_work)
+        dec = _Decoder(
+            buf,
+            strict=strict,
+            max_depth=max_depth,
+            max_hash_work=max_hash_work,
+            registry=reg,
+        )
         result = dec.assert_fully_resolved(dec.decode())
         # Trailing bytes: mismo control que la rama v2 (paridad de versión).
         # v1 no tiene CRC/HMAC in-band, así que el payload real acaba en
@@ -1852,6 +2543,10 @@ def loads(data: bytes, *, strict: bool = True,
         raise MSCDecodeError(f"Versión no soportada: {ver!r}")
 
     flags = data[5]
+    if flags & ~0x03:
+        raise MSCDecodeError(f"Flags v2 reservados no soportados: {flags:#04x}")
+    if (flags & 0x03) == 0x03:
+        raise MSCDecodeError("Combinación de flags CRC y HMAC (0x03) no permitida")
     has_crc = bool(flags & 0x01)
     has_hmac = bool(flags & 0x02)
 
@@ -1894,7 +2589,13 @@ def loads(data: bytes, *, strict: bool = True,
 
     buf = io.BytesIO(decode_data)
     buf.seek(6)  # skip header
-    dec = _Decoder(buf, strict=strict, max_depth=max_depth, max_hash_work=max_hash_work)
+    dec = _Decoder(
+        buf,
+        strict=strict,
+        max_depth=max_depth,
+        max_hash_work=max_hash_work,
+        registry=reg,
+    )
     result = dec.assert_fully_resolved(dec.decode())
 
     # ── Validar que no hay trailing bytes ──
@@ -1908,26 +2609,30 @@ def loads(data: bytes, *, strict: bool = True,
     return result
 
 
-def dump(obj: Any, file, *, with_crc: bool = False,
+def dump(obj: Any, file: _BinaryWriter, *, with_crc: bool = False,
          hmac_key: Optional[bytes] = None,
-         max_depth: Optional[int] = None) -> None:
+         max_depth: Optional[int] = None,
+         registry: Optional[Registry] = None) -> None:
     """Serializa obj al archivo (modo binario)."""
+    reg = _validate_registry(registry)
     hmac_key = _validate_hmac_key(hmac_key)
     _validate_limit(max_depth, MAX_DEPTH, 'max_depth')
     file.write(dumps(obj, with_crc=with_crc, hmac_key=hmac_key,
-                     max_depth=max_depth))
+                     max_depth=max_depth, registry=reg))
 
 
-def load(file, *, strict: bool = True,
+def load(file: _BinaryReader, *, strict: bool = True,
          hmac_key: Optional[bytes] = None,
          max_size: Optional[int] = None,
          max_depth: Optional[int] = None,
-         max_hash_work: Optional[int] = None) -> Any:
+         max_hash_work: Optional[int] = None,
+         registry: Optional[Registry] = None) -> Any:
     """Deserializa desde archivo (modo binario).
 
     Lee como máximo max_size+1 bytes: un archivo mayor se rechaza sin
     materializarlo entero, en vez de asignar gigabytes antes del chequeo.
     """
+    reg = _validate_registry(registry)
     hmac_key = _validate_hmac_key(hmac_key)
     size_limit = _validate_limit(max_size, MAX_SIZE, 'max_size')
     _validate_limit(max_depth, MAX_DEPTH, 'max_depth')
@@ -1939,12 +2644,24 @@ def load(file, *, strict: bool = True,
             f"Sube max_size si el dato es confiable."
         )
     return loads(data, strict=strict, hmac_key=hmac_key,
-                 max_size=size_limit, max_depth=max_depth, max_hash_work=max_hash_work)
+                 max_size=size_limit, max_depth=max_depth,
+                 max_hash_work=max_hash_work, registry=reg)
 
 
-def dump_compressed(obj: Any, file, level: int = 6, **kwargs) -> None:
+def dump_compressed(obj: Any, file: _BinaryWriter, level: int = 6, *,
+                    with_crc: bool = False,
+                    hmac_key: Optional[bytes] = None,
+                    max_depth: Optional[int] = None,
+                    registry: Optional[Registry] = None) -> None:
     """Serializa con compresión zlib."""
-    raw = dumps(obj, **kwargs)
+    reg = _validate_registry(registry)
+    raw = dumps(
+        obj,
+        with_crc=with_crc,
+        hmac_key=hmac_key,
+        max_depth=max_depth,
+        registry=reg,
+    )
     compressed = zlib.compress(raw, level)
     file.write(struct.pack('<I', len(raw)))
     file.write(compressed)
@@ -1959,7 +2676,12 @@ def _zlib_compress_bound(n: int) -> int:
     return n + (n >> 12) + (n >> 14) + (n >> 25) + 13
 
 
-def load_compressed(file, *, max_size: Optional[int] = None, **kwargs) -> Any:
+def load_compressed(file: _BinaryReader, *, strict: bool = True,
+                    hmac_key: Optional[bytes] = None,
+                    max_size: Optional[int] = None,
+                    max_depth: Optional[int] = None,
+                    max_hash_work: Optional[int] = None,
+                    registry: Optional[Registry] = None) -> Any:
     """Deserializa desde archivo comprimido.
 
     max_size acota la lectura comprimida (además de MAX_COMPRESSED), la salida
@@ -1972,10 +2694,11 @@ def load_compressed(file, *, max_size: Optional[int] = None, **kwargs) -> Any:
     coincida con el tamaño real descomprimido. Todo error crudo de zlib se
     envuelve en MSCDecodeError.
     """
+    reg = _validate_registry(registry)
     size_limit = _validate_limit(max_size, MAX_SIZE, 'max_size')
-    _validate_hmac_key(kwargs.get('hmac_key'))
-    _validate_limit(kwargs.get('max_depth'), MAX_DEPTH, 'max_depth')
-    _validate_limit(kwargs.get('max_hash_work'), MAX_HASH_WORK, 'max_hash_work')
+    hmac_key = _validate_hmac_key(hmac_key)
+    _validate_limit(max_depth, MAX_DEPTH, 'max_depth')
+    _validate_limit(max_hash_work, MAX_HASH_WORK, 'max_hash_work')
     header = file.read(4)
     if len(header) < 4:
         raise MSCDecodeError(
@@ -2048,59 +2771,111 @@ def load_compressed(file, *, max_size: Optional[int] = None, **kwargs) -> Any:
             f"orig_size no coincide: declarado {orig_size:,}, "
             f"real {len(out):,}. Contenedor corrupto o manipulado."
         )
-    return loads(bytes(out), max_size=size_limit, **kwargs)
+    return loads(
+        bytes(out),
+        strict=strict,
+        hmac_key=hmac_key,
+        max_size=size_limit,
+        max_depth=max_depth,
+        max_hash_work=max_hash_work,
+        registry=reg,
+    )
 
 
-def copy(obj: Any) -> Any:
+def copy(obj: Any, *, max_depth: Optional[int] = None,
+         registry: Optional[Registry] = None) -> Any:
     """Deep copy vía serialización round-trip. Más seguro que copy.deepcopy."""
-    data = dumps(obj)
+    reg = _validate_registry(registry)
+    _validate_limit(max_depth, MAX_DEPTH, 'max_depth')
+    data = dumps(obj, max_depth=max_depth, registry=reg)
     # El tope de tamaño protege contra ENTRADA no confiable; copiar un objeto
     # propio no lo es. Se acota a los bytes recién producidos para no romper
     # copias grandes: MAX_SIZE limita el blob TOTAL, y un único campo cercano
     # a MAX_SIZE (p. ej. un ndarray) suma el framing y cruzaría el default.
-    return loads(data, strict=False, max_size=len(data))
+    return loads(
+        data,
+        strict=False,
+        max_size=len(data),
+        max_depth=max_depth,
+        max_hash_work=sys.maxsize,
+        registry=reg,
+    )
 
 
 # ────────────────────── UTILIDADES ────────────────────────────────
 
-def inspect(data: bytes) -> dict:
+def inspect(data: Union[bytes, bytearray, memoryview]) -> Dict[str, Any]:
     """Retorna metadata del payload sin deserializar el objeto."""
-    if len(data) < 5 or data[:4] != MAGIC:
+    if not isinstance(data, (bytes, bytearray, memoryview)):
+        raise TypeError(
+            f"inspect() espera bytes, bytearray o memoryview, "
+            f"se obtuvo {type(data).__name__}"
+        )
+    mv = memoryview(data)
+    if len(mv) < 5 or bytes(mv[:4]) != MAGIC:
         return {'valid': False, 'error': 'Magic bytes inválidos'}
 
-    ver = data[4]
-    info = {
+    ver = int(mv[4])
+    info: Dict[str, Any] = {
         'valid': True,
         'version': ver,
-        'size_bytes': len(data),
+        'size_bytes': len(mv),
     }
 
-    root_tag = None
     if ver == 1:
-        root_tag = data[5] if len(data) > 5 else None
+        if len(mv) < 6:
+            info['valid'] = False
+            info['error'] = 'Payload v1 truncado'
+            return info
+        root_tag = int(mv[5])
+        if root_tag not in _TAG_NAMES or root_tag == _REF[0]:
+            info['valid'] = False
+            info['error'] = f'Root tag inválido: {hex(root_tag)}'
+            return info
+        info['has_crc'] = False
+        info['has_hmac'] = False
     elif ver == 2:
-        if len(data) > 6:
-            flags = data[5]
-            info['has_crc'] = bool(flags & 0x01)
-            root_tag = data[6]
-        else:
-            root_tag = None
+        if len(mv) < 7:
+            info['valid'] = False
+            info['error'] = 'Header v2 truncado'
+            return info
+        flags = int(mv[5])
+        if flags & ~0x03 or (flags & 0x03) == 0x03:
+            info['valid'] = False
+            info['error'] = f'Flags v2 inválidos: {flags:#04x}'
+            return info
+        has_crc = bool(flags & 0x01)
+        has_hmac = bool(flags & 0x02)
+        info['has_crc'] = has_crc
+        info['has_hmac'] = has_hmac
+        min_len = 7 + (4 if has_crc else 0) + (_HMAC_DIGEST_SIZE if has_hmac else 0)
+        if len(mv) < min_len:
+            info['valid'] = False
+            info['error'] = 'Payload v2 truncado'
+            return info
+        root_tag = int(mv[6])
+        if root_tag not in _TAG_NAMES or root_tag == _REF[0]:
+            info['valid'] = False
+            info['error'] = f'Root tag inválido: {hex(root_tag)}'
+            return info
     else:
         info['valid'] = False
         info['error'] = f'Versión desconocida: {ver}'
         return info
 
-    if root_tag is not None:
-        info['root_tag'] = hex(root_tag)
-        info['root_type'] = _TAG_NAMES.get(root_tag, 'unknown')
-
+    info['root_tag'] = hex(root_tag)
+    info['root_type'] = _TAG_NAMES[root_tag]
     return info
 
 
-def benchmark(obj: Any, rounds: int = 100) -> dict:
+def benchmark(obj: Any, rounds: int = 100) -> Dict[str, Any]:
     """Mide rendimiento de serialización/deserialización."""
     import time as _time
 
+    if type(rounds) is not int or rounds < 1:
+        raise ValueError("rounds debe ser un entero positivo (>= 1)")
+
+    data = b''
     # Encode
     t0 = _time.perf_counter()
     for _ in range(rounds):

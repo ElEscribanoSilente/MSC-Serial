@@ -1,0 +1,414 @@
+F...FFFFFF                                                               [100%]
+================================== FAILURES ===================================
+_________ test_f2_05_loads_rejects_reserved_and_combined_v2_flags[3] __________
+
+bad_flag = 3
+
+    @pytest.mark.parametrize("bad_flag", [0x03, 0x04, 0x08, 0x80, 0xFF])
+    def test_f2_05_loads_rejects_reserved_and_combined_v2_flags(bad_flag: int) -> None:
+        wire = b"MSCS\x02" + bytes([bad_flag]) + b"\x00" * 37
+>       _assert_raises(
+            mscs.MSCDecodeError,
+            "F2_05_flags_v2_inspect_y_benchmark",
+            mscs.loads,
+            wire,
+        )
+
+tests\test_fase2_juez.py:834: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+tests\test_fase2_juez.py:200: in _assert_raises
+    fn(*args, **kwargs)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+data = b'MSCS\x02\x03\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00'
+strict = True, hmac_key = None, max_size = None, max_depth = None
+max_hash_work = None
+
+    def loads(data: bytes, *, strict: bool = True,
+              hmac_key: Optional[bytes] = None,
+              max_size: Optional[int] = None,
+              max_depth: Optional[int] = None,
+              max_hash_work: Optional[int] = None) -> Any:
+        """
+        Deserializa bytes a objeto.
+    
+        strict=True: solo reconstruye clases registradas (lanza MSCSecurityError).
+        strict=False: clases no registradas retornan dict fallback.
+        hmac_key: si se proporciona, verifica HMAC-SHA256 antes de deserializar.
+                  Lanza MSCSecurityError si la firma no coincide.
+        max_size: tope del blob TOTAL (default MAX_SIZE). Acota la suma de todos
+                  los campos, no solo cada campo individual; el blob se rechaza
+                  antes de decodificar si lo excede. Ajústalo bajo para entrada
+                  no confiable (el pico de memoria es un múltiplo por el overhead
+                  de objetos Python).
+        max_depth: profundidad máxima de anidamiento (default MAX_DEPTH).
+        max_hash_work: presupuesto acumulado de hash (default MAX_HASH_WORK).
+                       Cuenta nodos expandidos de tuples/frozensets y un nodo
+                       por clave/item escalar. No limita métodos de clases
+                       registradas ni el coste de colisiones de hash.
+    
+        max_size y max_depth son los knobs soportados; reasignar mscs.MAX_SIZE /
+        mscs.MAX_DEPTH no tiene efecto (son nombres re-exportados, no los globals
+        que lee _core).
+        """
+        hmac_key = _validate_hmac_key(hmac_key)
+        size_limit = _validate_limit(max_size, MAX_SIZE, 'max_size')
+        _validate_limit(max_depth, MAX_DEPTH, 'max_depth')
+        _validate_limit(max_hash_work, MAX_HASH_WORK, 'max_hash_work')
+        if len(data) < 6:
+            raise MSCDecodeError("Datos demasiado cortos para ser MSC Serial")
+        # Tope total ANTES del dispatch de versión: acota v1 y v2 por igual y
+        # rechaza el payload entero (muchos campos individualmente válidos cuya
+        # suma excede el límite) sin construir estructuras encima.
+        if len(data) > size_limit:
+            raise MSCDecodeError(
+                f"Payload excede el tamaño máximo: {len(data):,} > {size_limit:,} bytes. "
+                f"Sube max_size si el dato es confiable."
+            )
+        if data[:4] != MAGIC:
+            raise MSCDecodeError(f"Magic bytes inválidos: {data[:4]!r}")
+        ver = data[4:5]
+    
+        if ver == b'\x01':
+            # Retrocompatibilidad con v1.0 (sin flags, sin integridad in-band).
+            # El formato v1 no puede transportar HMAC: si el llamante exige
+            # autenticación, un payload v1 nunca la satisface. Rechazarlo
+            # (fail-closed) cierra el downgrade de un v2 firmado a un v1 sin
+            # firma, que de otro modo evade por completo la verificación HMAC.
+            if hmac_key is not None:
+                raise MSCSecurityError(
+                    "Se proporcionó hmac_key pero el payload es v1 (sin soporte HMAC). "
+                    "Posible ataque de downgrade."
+                )
+            buf = io.BytesIO(data)
+            buf.seek(5)
+            # Respeta el strict del llamante: forzar strict=False sería otro
+            # downgrade silencioso de la política de seguridad solicitada.
+            dec = _Decoder(buf, strict=strict, max_depth=max_depth, max_hash_work=max_hash_work)
+            result = dec.assert_fully_resolved(dec.decode())
+            # Trailing bytes: mismo control que la rama v2 (paridad de versión).
+            # v1 no tiene CRC/HMAC in-band, así que el payload real acaba en
+            # len(data); cualquier byte de más es corrupción o smuggling.
+            if buf.tell() != len(data):
+                raise MSCDecodeError(
+                    f"Trailing bytes: se consumieron {buf.tell()} de "
+                    f"{len(data)} bytes. Payload posiblemente corrupto o "
+                    f"manipulado."
+                )
+            return result
+    
+        if ver != VERSION:
+            raise MSCDecodeError(f"Versión no soportada: {ver!r}")
+    
+        flags = data[5]
+        has_crc = bool(flags & 0x01)
+        has_hmac = bool(flags & 0x02)
+    
+        # ── Determinar dónde termina el payload real ──
+        decode_data = data
+        if has_hmac:
+            if len(data) < 6 + _HMAC_DIGEST_SIZE:
+                raise MSCDecodeError("Datos truncados: falta HMAC")
+            stored_mac = data[-_HMAC_DIGEST_SIZE:]
+            payload_for_mac = data[:-_HMAC_DIGEST_SIZE]
+            if hmac_key is None:
+>               raise MSCSecurityError(
+                    "Payload firmado con HMAC pero no se proporcionó hmac_key"
+                )
+E               mscs._core.MSCSecurityError: Payload firmado con HMAC pero no se proporcionó hmac_key
+
+src\mscs\_core.py:1866: MSCSecurityError
+________ test_f2_05_loads_rejects_reserved_and_combined_v2_flags[255] _________
+
+bad_flag = 255
+
+    @pytest.mark.parametrize("bad_flag", [0x03, 0x04, 0x08, 0x80, 0xFF])
+    def test_f2_05_loads_rejects_reserved_and_combined_v2_flags(bad_flag: int) -> None:
+        wire = b"MSCS\x02" + bytes([bad_flag]) + b"\x00" * 37
+>       _assert_raises(
+            mscs.MSCDecodeError,
+            "F2_05_flags_v2_inspect_y_benchmark",
+            mscs.loads,
+            wire,
+        )
+
+tests\test_fase2_juez.py:834: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+tests\test_fase2_juez.py:200: in _assert_raises
+    fn(*args, **kwargs)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+data = b'MSCS\x02\xff\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00'
+strict = True, hmac_key = None, max_size = None, max_depth = None
+max_hash_work = None
+
+    def loads(data: bytes, *, strict: bool = True,
+              hmac_key: Optional[bytes] = None,
+              max_size: Optional[int] = None,
+              max_depth: Optional[int] = None,
+              max_hash_work: Optional[int] = None) -> Any:
+        """
+        Deserializa bytes a objeto.
+    
+        strict=True: solo reconstruye clases registradas (lanza MSCSecurityError).
+        strict=False: clases no registradas retornan dict fallback.
+        hmac_key: si se proporciona, verifica HMAC-SHA256 antes de deserializar.
+                  Lanza MSCSecurityError si la firma no coincide.
+        max_size: tope del blob TOTAL (default MAX_SIZE). Acota la suma de todos
+                  los campos, no solo cada campo individual; el blob se rechaza
+                  antes de decodificar si lo excede. Ajústalo bajo para entrada
+                  no confiable (el pico de memoria es un múltiplo por el overhead
+                  de objetos Python).
+        max_depth: profundidad máxima de anidamiento (default MAX_DEPTH).
+        max_hash_work: presupuesto acumulado de hash (default MAX_HASH_WORK).
+                       Cuenta nodos expandidos de tuples/frozensets y un nodo
+                       por clave/item escalar. No limita métodos de clases
+                       registradas ni el coste de colisiones de hash.
+    
+        max_size y max_depth son los knobs soportados; reasignar mscs.MAX_SIZE /
+        mscs.MAX_DEPTH no tiene efecto (son nombres re-exportados, no los globals
+        que lee _core).
+        """
+        hmac_key = _validate_hmac_key(hmac_key)
+        size_limit = _validate_limit(max_size, MAX_SIZE, 'max_size')
+        _validate_limit(max_depth, MAX_DEPTH, 'max_depth')
+        _validate_limit(max_hash_work, MAX_HASH_WORK, 'max_hash_work')
+        if len(data) < 6:
+            raise MSCDecodeError("Datos demasiado cortos para ser MSC Serial")
+        # Tope total ANTES del dispatch de versión: acota v1 y v2 por igual y
+        # rechaza el payload entero (muchos campos individualmente válidos cuya
+        # suma excede el límite) sin construir estructuras encima.
+        if len(data) > size_limit:
+            raise MSCDecodeError(
+                f"Payload excede el tamaño máximo: {len(data):,} > {size_limit:,} bytes. "
+                f"Sube max_size si el dato es confiable."
+            )
+        if data[:4] != MAGIC:
+            raise MSCDecodeError(f"Magic bytes inválidos: {data[:4]!r}")
+        ver = data[4:5]
+    
+        if ver == b'\x01':
+            # Retrocompatibilidad con v1.0 (sin flags, sin integridad in-band).
+            # El formato v1 no puede transportar HMAC: si el llamante exige
+            # autenticación, un payload v1 nunca la satisface. Rechazarlo
+            # (fail-closed) cierra el downgrade de un v2 firmado a un v1 sin
+            # firma, que de otro modo evade por completo la verificación HMAC.
+            if hmac_key is not None:
+                raise MSCSecurityError(
+                    "Se proporcionó hmac_key pero el payload es v1 (sin soporte HMAC). "
+                    "Posible ataque de downgrade."
+                )
+            buf = io.BytesIO(data)
+            buf.seek(5)
+            # Respeta el strict del llamante: forzar strict=False sería otro
+            # downgrade silencioso de la política de seguridad solicitada.
+            dec = _Decoder(buf, strict=strict, max_depth=max_depth, max_hash_work=max_hash_work)
+            result = dec.assert_fully_resolved(dec.decode())
+            # Trailing bytes: mismo control que la rama v2 (paridad de versión).
+            # v1 no tiene CRC/HMAC in-band, así que el payload real acaba en
+            # len(data); cualquier byte de más es corrupción o smuggling.
+            if buf.tell() != len(data):
+                raise MSCDecodeError(
+                    f"Trailing bytes: se consumieron {buf.tell()} de "
+                    f"{len(data)} bytes. Payload posiblemente corrupto o "
+                    f"manipulado."
+                )
+            return result
+    
+        if ver != VERSION:
+            raise MSCDecodeError(f"Versión no soportada: {ver!r}")
+    
+        flags = data[5]
+        has_crc = bool(flags & 0x01)
+        has_hmac = bool(flags & 0x02)
+    
+        # ── Determinar dónde termina el payload real ──
+        decode_data = data
+        if has_hmac:
+            if len(data) < 6 + _HMAC_DIGEST_SIZE:
+                raise MSCDecodeError("Datos truncados: falta HMAC")
+            stored_mac = data[-_HMAC_DIGEST_SIZE:]
+            payload_for_mac = data[:-_HMAC_DIGEST_SIZE]
+            if hmac_key is None:
+>               raise MSCSecurityError(
+                    "Payload firmado con HMAC pero no se proporcionó hmac_key"
+                )
+E               mscs._core.MSCSecurityError: Payload firmado con HMAC pero no se proporcionó hmac_key
+
+src\mscs\_core.py:1866: MSCSecurityError
+_____________ test_f2_05_inspect_flags_views_and_invalid_packets ______________
+
+    def test_f2_05_inspect_flags_views_and_invalid_packets() -> None:
+        hmac_wire = b"MSCS\x02\x02\x00" + b"\xaa" * 32
+        for container in (hmac_wire, bytearray(hmac_wire), memoryview(hmac_wire)):
+            info = mscs.inspect(container)
+>           assert _inspect_field(info, "has_hmac") is True, (
+                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+                "F2_05_flags_v2_inspect_y_benchmark: inspect debe reportar has_hmac=True en HMAC"
+            )
+
+tests\test_fase2_juez.py:846: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+info = {'valid': True, 'version': 2, 'size_bytes': 39, 'has_crc': False, ...}
+name = 'has_hmac'
+
+    def _inspect_field(info: Any, name: str) -> Any:
+        if isinstance(info, Mapping):
+>           return info[name]
+                   ^^^^^^^^^^
+E           KeyError: 'has_hmac'
+
+tests\test_fase2_juez.py:208: KeyError
+_______________ test_f2_05_benchmark_rejects_invalid_rounds[0] ________________
+
+bad_rounds = 0
+
+    @pytest.mark.parametrize("bad_rounds", [0, -1, True, 1.5])
+    def test_f2_05_benchmark_rejects_invalid_rounds(bad_rounds: Any) -> None:
+>       _assert_raises(
+            ValueError,
+            "F2_05_flags_v2_inspect_y_benchmark",
+            mscs.benchmark,
+            [1, 2],
+            rounds=bad_rounds,
+        )
+
+tests\test_fase2_juez.py:879: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+tests\test_fase2_juez.py:200: in _assert_raises
+    fn(*args, **kwargs)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+obj = [1, 2], rounds = 0
+
+    def benchmark(obj: Any, rounds: int = 100) -> dict:
+        """Mide rendimiento de serialización/deserialización."""
+        import time as _time
+    
+        # Encode
+        t0 = _time.perf_counter()
+        for _ in range(rounds):
+            data = dumps(obj)
+>       encode_time = (_time.perf_counter() - t0) / rounds
+                      ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       ZeroDivisionError: float division by zero
+
+src\mscs\_core.py:2108: ZeroDivisionError
+_______________ test_f2_05_benchmark_rejects_invalid_rounds[-1] _______________
+
+bad_rounds = -1
+
+    @pytest.mark.parametrize("bad_rounds", [0, -1, True, 1.5])
+    def test_f2_05_benchmark_rejects_invalid_rounds(bad_rounds: Any) -> None:
+>       _assert_raises(
+            ValueError,
+            "F2_05_flags_v2_inspect_y_benchmark",
+            mscs.benchmark,
+            [1, 2],
+            rounds=bad_rounds,
+        )
+
+tests\test_fase2_juez.py:879: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+tests\test_fase2_juez.py:200: in _assert_raises
+    fn(*args, **kwargs)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+obj = [1, 2], rounds = -1
+
+    def benchmark(obj: Any, rounds: int = 100) -> dict:
+        """Mide rendimiento de serialización/deserialización."""
+        import time as _time
+    
+        # Encode
+        t0 = _time.perf_counter()
+        for _ in range(rounds):
+            data = dumps(obj)
+        encode_time = (_time.perf_counter() - t0) / rounds
+    
+        # Decode
+        t0 = _time.perf_counter()
+        for _ in range(rounds):
+            loads(data, strict=False)
+        decode_time = (_time.perf_counter() - t0) / rounds
+    
+        # Compressed
+>       raw_size = len(data)
+                       ^^^^
+E       UnboundLocalError: cannot access local variable 'data' where it is not associated with a value
+
+src\mscs\_core.py:2117: UnboundLocalError
+______________ test_f2_05_benchmark_rejects_invalid_rounds[True] ______________
+
+bad_rounds = True
+
+    @pytest.mark.parametrize("bad_rounds", [0, -1, True, 1.5])
+    def test_f2_05_benchmark_rejects_invalid_rounds(bad_rounds: Any) -> None:
+>       _assert_raises(
+            ValueError,
+            "F2_05_flags_v2_inspect_y_benchmark",
+            mscs.benchmark,
+            [1, 2],
+            rounds=bad_rounds,
+        )
+
+tests\test_fase2_juez.py:879: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+exc_type = <class 'ValueError'>
+criterion = 'F2_05_flags_v2_inspect_y_benchmark'
+fn = <function benchmark at 0x00000270813EC220>, args = ([1, 2],)
+kwargs = {'rounds': True}
+
+    def _assert_raises(exc_type: type[BaseException], criterion: str, fn: Any, *args: Any, **kwargs: Any) -> BaseException:
+        try:
+            fn(*args, **kwargs)
+        except exc_type as exc:
+            return exc
+>       pytest.fail(f"{criterion}: se esperaba {exc_type.__name__} al invocar {fn}")
+E       Failed: F2_05_flags_v2_inspect_y_benchmark: se esperaba ValueError al invocar <function benchmark at 0x00000270813EC220>
+
+tests\test_fase2_juez.py:203: Failed
+______________ test_f2_05_benchmark_rejects_invalid_rounds[1.5] _______________
+
+bad_rounds = 1.5
+
+    @pytest.mark.parametrize("bad_rounds", [0, -1, True, 1.5])
+    def test_f2_05_benchmark_rejects_invalid_rounds(bad_rounds: Any) -> None:
+>       _assert_raises(
+            ValueError,
+            "F2_05_flags_v2_inspect_y_benchmark",
+            mscs.benchmark,
+            [1, 2],
+            rounds=bad_rounds,
+        )
+
+tests\test_fase2_juez.py:879: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+tests\test_fase2_juez.py:200: in _assert_raises
+    fn(*args, **kwargs)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+obj = [1, 2], rounds = 1.5
+
+    def benchmark(obj: Any, rounds: int = 100) -> dict:
+        """Mide rendimiento de serialización/deserialización."""
+        import time as _time
+    
+        # Encode
+        t0 = _time.perf_counter()
+>       for _ in range(rounds):
+                 ^^^^^^^^^^^^^
+E       TypeError: 'float' object cannot be interpreted as an integer
+
+src\mscs\_core.py:2106: TypeError
+=========================== short test summary info ===========================
+FAILED tests\test_fase2_juez.py::test_f2_05_loads_rejects_reserved_and_combined_v2_flags[3]
+FAILED tests\test_fase2_juez.py::test_f2_05_loads_rejects_reserved_and_combined_v2_flags[255]
+FAILED tests\test_fase2_juez.py::test_f2_05_inspect_flags_views_and_invalid_packets
+FAILED tests\test_fase2_juez.py::test_f2_05_benchmark_rejects_invalid_rounds[0]
+FAILED tests\test_fase2_juez.py::test_f2_05_benchmark_rejects_invalid_rounds[-1]
+FAILED tests\test_fase2_juez.py::test_f2_05_benchmark_rejects_invalid_rounds[True]
+FAILED tests\test_fase2_juez.py::test_f2_05_benchmark_rejects_invalid_rounds[1.5]
+7 failed, 3 passed, 23 deselected in 5.22s

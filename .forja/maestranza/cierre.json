@@ -1,20 +1,20 @@
 {
-  "lote": "mscs-fase1",
-  "criterio_exito": "pieza mscs certificada en verde ejecutado por el jefe con orden sellada y 554 tests pasando sin regresiones",
+  "lote": "mscs-changelog",
+  "criterio_exito": "CHANGELOG.md actualizado con los cambios certificados de Fase 1 y Fase 2, finales CRLF puros, check_release.py --tag v2.6.1 en verde, ruff limpio y 635 tests pasando en el banco aislado de maestranza",
   "piezas": [
     {
-      "id": "mscs-fase1",
+      "id": "mscs-changelog",
       "declarado": "CERTIFICADO",
       "maximo": "CERTIFICADO",
       "respaldado": true,
       "motivo": "respaldado por la evidencia",
-      "anuladas": 1,
+      "anuladas": 0,
       "sustituida": false,
       "comprobaciones": [
         {
           "marca": "✔",
           "id": "C1-orden",
-          "detalle": "válida y sellada (mscs-fase1)"
+          "detalle": "válida y sellada (mscs-changelog)"
         },
         {
           "marca": "✔",
@@ -24,7 +24,7 @@
         {
           "marca": "✔",
           "id": "C3-banco_jefe",
-          "detalle": "verde en batería, hash 439682a424421192 (tras-copia)"
+          "detalle": "verde en batería, hash 1a8b0419e1c661a4 (tras-copia)"
         },
         {
           "marca": "⚠",
@@ -39,22 +39,12 @@
         {
           "marca": "⚠",
           "id": "C3-git",
-          "detalle": "4 archivo(s) sin commitear; la llave es hash_pieza"
+          "detalle": "85 archivo(s) sin commitear; la llave es hash_pieza"
         },
         {
           "marca": "✔",
           "id": "C4-arbol",
           "detalle": "el árbol real de hoy es el que corrió el banco del jefe"
-        },
-        {
-          "marca": "·",
-          "id": "C6-anulada",
-          "detalle": "D:/msc_serial/.forja/maestranza/fase1/banco_incompleto_0.json (banco: incompleto) — PYTHONNOUSERSITE=1 en C:/Python313 impidio ver pytest y ruff instalados en user-site"
-        },
-        {
-          "marca": "⚠",
-          "id": "C11-oraculo",
-          "detalle": "T2 verde a la primera: nadie de este lote miró los tests que la certifican; si no viene de forja con revisor o mutantes, escala a oraculo/tests"
         }
       ]
     }

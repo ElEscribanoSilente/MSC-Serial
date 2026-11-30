@@ -1,0 +1,101 @@
+[
+  {
+    "cell": null,
+    "code": "B010",
+    "end_location": {
+      "column": 43,
+      "row": 1079
+    },
+    "filename": "D:\\msc_serial\\.forja\\bancos\\maestranza-9q15h5l_\\obj\\msc_serial\\tests\\test_fase2_probador.py",
+    "fix": {
+      "applicability": "safe",
+      "edits": [
+        {
+          "content": "mod.LocalModel = LocalModel",
+          "end_location": {
+            "column": 43,
+            "row": 1079
+          },
+          "location": {
+            "column": 5,
+            "row": 1079
+          }
+        }
+      ],
+      "message": "Replace `setattr` with assignment"
+    },
+    "location": {
+      "column": 5,
+      "row": 1079
+    },
+    "message": "Do not call `setattr` with a constant attribute value. It is not any safer than normal property access.",
+    "noqa_row": 1079,
+    "url": "https://docs.astral.sh/ruff/rules/set-attr-with-constant"
+  },
+  {
+    "cell": null,
+    "code": "B010",
+    "end_location": {
+      "column": 53,
+      "row": 1080
+    },
+    "filename": "D:\\msc_serial\\.forja\\bancos\\maestranza-9q15h5l_\\obj\\msc_serial\\tests\\test_fase2_probador.py",
+    "fix": {
+      "applicability": "safe",
+      "edits": [
+        {
+          "content": "mod.ImportedOrderedDict = OrderedDict",
+          "end_location": {
+            "column": 53,
+            "row": 1080
+          },
+          "location": {
+            "column": 5,
+            "row": 1080
+          }
+        }
+      ],
+      "message": "Replace `setattr` with assignment"
+    },
+    "location": {
+      "column": 5,
+      "row": 1080
+    },
+    "message": "Do not call `setattr` with a constant attribute value. It is not any safer than normal property access.",
+    "noqa_row": 1080,
+    "url": "https://docs.astral.sh/ruff/rules/set-attr-with-constant"
+  },
+  {
+    "cell": null,
+    "code": "B010",
+    "end_location": {
+      "column": 44,
+      "row": 1081
+    },
+    "filename": "D:\\msc_serial\\.forja\\bancos\\maestranza-9q15h5l_\\obj\\msc_serial\\tests\\test_fase2_probador.py",
+    "fix": {
+      "applicability": "safe",
+      "edits": [
+        {
+          "content": "mod.ImportedPoint = _PointNT",
+          "end_location": {
+            "column": 44,
+            "row": 1081
+          },
+          "location": {
+            "column": 5,
+            "row": 1081
+          }
+        }
+      ],
+      "message": "Replace `setattr` with assignment"
+    },
+    "location": {
+      "column": 5,
+      "row": 1081
+    },
+    "message": "Do not call `setattr` with a constant attribute value. It is not any safer than normal property access.",
+    "noqa_row": 1081,
+    "url": "https://docs.astral.sh/ruff/rules/set-attr-with-constant"
+  }
+]

@@ -1,0 +1,70 @@
+{
+  "artefactos": {
+    "alcance_verificacion.json": "cd4adc7eaa12a5bdf8dba328d87f8d1a2d28255e467760b07849c4d36295b502",
+    "cambio.patch": "bf44681486cd77e6fdc22c6dbec0fdb9f5eaaac5885072e4027519117007243a",
+    "congelado.json": "90014be8171b660eb7619d04f11df8ebe156a820530ede13977448e5bc0df3b4",
+    "gates/comparacion.json": "b00a4cdcb4c6b954a149a1529dd809f41050776f018d72bfd398ee54ceb3b346",
+    "gates/final.json": "667b6779e56a88e4f02c898f699f7551e45294aa4fd7fed037f3f3ed44eb6255",
+    "negativo.json": "79962bc21935573a70315329198de78d65bb6a3b3893fa92da9fd950dae68f1d",
+    "oraculo.json": "01928fc0deff3cb9559e95c7c5a1eae39fbaa5694869d1eae2c1a85f441cdd31"
+  },
+  "cerrado_utc": "2026-11-30T14:58:58Z",
+  "ciclo": "fase-2-fidelidad-tipos",
+  "definicion_de_hecho": [
+    {
+      "estado": "mecanico",
+      "item": "gates reejecutados sobre el árbol final y comparados con la línea base"
+    },
+    {
+      "estado": "mecanico",
+      "item": "cambios preexistentes preservados y diff dentro de alcance"
+    },
+    {
+      "estado": "mecanico",
+      "item": "ningún test, warning o excepción debilitado"
+    },
+    {
+      "estado": "declaracion_del_director",
+      "item": "re-legislación de 1 sitio(s) de tests existentes autorizada por Raul (plan 3 fases aprobado e inicia fase 2)"
+    },
+    {
+      "estado": "mecanico",
+      "item": "fuerza del oráculo (G3.5)"
+    },
+    {
+      "estado": "declaracion_del_director",
+      "item": "trampas al evaluador: no buscadas"
+    },
+    {
+      "estado": "mecanico",
+      "item": "G4 revisión contextual independiente sobre el árbol final"
+    },
+    {
+      "estado": "declaracion_del_director",
+      "item": "criterios de aceptación del plan ejecutados"
+    },
+    {
+      "estado": "declaracion_del_director",
+      "item": "sin instalaciones, red, Git ni instrucciones persistentes alterados sin autorización"
+    },
+    {
+      "estado": "declaracion_del_director",
+      "item": "si hubo bug no trivial, existe test ancla o se documenta por qué no"
+    },
+    {
+      "estado": "declaracion_del_director",
+      "item": ".forja/progress.json actualizado, sin secretos y sin nada en vuelo"
+    }
+  ],
+  "dispensas": [],
+  "huella_arbol": "ccffa7ab211264934107",
+  "motivos": [
+    "tests re-legislados: tests/security_audit.py:232 — Endurecimiento autorizado en Fase 2 F2.1: test_path_null pasa de test_note a test_reject para fallar cerrado ante null bytes en _PATH",
+    "trampas al evaluador: no buscadas — skill contraste no instalada en legado-skills; integridad auditada con forja_oraculo.py y 6 pruebas negativas G3.5"
+  ],
+  "revisiones": 1,
+  "riesgo": "R2",
+  "schema_version": 2,
+  "veredicto": "COMPLETA",
+  "veredicto_maximo": "COMPLETA"
+}

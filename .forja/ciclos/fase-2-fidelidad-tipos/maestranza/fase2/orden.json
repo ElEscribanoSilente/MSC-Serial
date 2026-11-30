@@ -1,0 +1,32 @@
+{
+  "schema_version": 2,
+  "id": "mscs-fase2",
+  "pieza": "D:/msc_serial",
+  "talla": "T2",
+  "banco": "C:/Users/Raul/.gemini/config/plugins/legado-skills/skills/maestranza/scripts/banco.py",
+  "run_dir": "D:/msc_serial/.forja/maestranza/fase2",
+  "bateria": [
+    "--ignorar",
+    ".cache,.hypothesis,_criba,.claude,.benchmarks,CLAUDE.md",
+    "--raiz-bancos",
+    "D:/msc_serial/.forja/bancos",
+    "--sin-venv",
+    "--herramienta",
+    "ruff==0.8.6,pytest==9.1.1",
+    "--timeout",
+    "300",
+    "--smoke",
+    "python tests/security_audit.py"
+  ],
+  "presupuesto": 6,
+  "restricciones": [],
+  "ambito": null,
+  "commit": "prohibido",
+  "degradado_aceptado": [
+    "sin-venv"
+  ],
+  "fallos_preexistentes": [],
+  "condicion_de_parada": "si el arreglo exige cambiar diseño, firma pública o un test existente: parar y reportar",
+  "sello": "f8df58113722771f22c27c1deae9418087915a5278616db54ed94b5d7e7447ef",
+  "hash_sellado": "76ef888cd190f562"
+}

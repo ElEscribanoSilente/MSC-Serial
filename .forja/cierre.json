@@ -1,15 +1,13 @@
 {
   "artefactos": {
-    "alcance_verificacion.json": "670088607175d528740ea853e29b3313e0f7a889635db4cd6820f96f4638cd24",
-    "cambio.patch": "384c0cfd08ff1b5073375ed42b28706a0456ede88ae939c658003ddea9c45bec",
-    "congelado.json": "e9fbc5b06cbe657ba47484ef2ec809a60341eca99e8de52a94e71fa689b7d8bd",
-    "gates/comparacion.json": "2ebecaa2698f263f17249c141c441410054280a1cd4de1ee1cb4943ee3dfa09f",
-    "gates/final.json": "8c28afae916cf6e97809a7a1e66e135818a92ad906472a2e37bf7fc509feceb1",
-    "negativo.json": "a5a822e60ecd343aa16a59b461152e8dd56087db5fa0ea8c0c9caa920667a739",
-    "oraculo.json": "af3f870ca58f0055b86974ccea269e861186c2299543ada61e70199b76a34c46"
+    "alcance_verificacion.json": "21c2bd9427fa812f9e5392fd2a6bbc682fdc36a957f7976a798116cdd6441d74",
+    "cambio.patch": "37fc2f64286c89129e8a45368248d7400da23bf193c87d04e74661034646e616",
+    "gates/comparacion.json": "eb458d0d2bcd7b44bf80dc69da5bd668dd6e1ff96c02545b4ec16f86bc061a5f",
+    "gates/final.json": "c33185939cedbb6233bc4a6d1dfdb46ff12018fe257d0efccca023a829fd0073",
+    "oraculo.json": "c5ab6f3784d405fab50466d3528b4f1447acfce94763f1149ee4225a7398c32f"
   },
-  "cerrado_utc": "2026-11-30T13:01:44Z",
-  "ciclo": "fase-1-seguridad",
+  "cerrado_utc": "2026-11-30T16:16:16Z",
+  "ciclo": "changelog-pre-fase3",
   "definicion_de_hecho": [
     {
       "estado": "mecanico",
@@ -24,16 +22,8 @@
       "item": "ningún test, warning o excepción debilitado"
     },
     {
-      "estado": "mecanico",
-      "item": "fuerza del oráculo (G3.5)"
-    },
-    {
       "estado": "declaracion_del_director",
       "item": "trampas al evaluador: no buscadas"
-    },
-    {
-      "estado": "mecanico",
-      "item": "G4 revisión contextual independiente sobre el árbol final"
     },
     {
       "estado": "declaracion_del_director",
@@ -53,13 +43,12 @@
     }
   ],
   "dispensas": [],
-  "huella_arbol": "56e0e5fa2dd8c3348663",
+  "huella_arbol": "440badb1d9928f8c19b9",
   "motivos": [
-    "dos reportes declaran haber escrito src/mscs/_core.py",
-    "trampas al evaluador: no buscadas — skill contraste no instalada en legado-skills; integridad auditada con forja_oraculo.py y 7 pruebas negativas G3.5"
+    "trampas al evaluador: no buscadas — cambio exclusivamente documental en CHANGELOG.md; sin codigo Python tocado"
   ],
-  "revisiones": 1,
-  "riesgo": "R3",
+  "revisiones": 0,
+  "riesgo": "R1",
   "schema_version": 2,
   "veredicto": "COMPLETA",
   "veredicto_maximo": "COMPLETA"

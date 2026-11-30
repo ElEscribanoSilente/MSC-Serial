@@ -1,0 +1,128 @@
+F.......F.........                                                       [100%]
+================================== FAILURES ===================================
+__________________ TestRoundtripFuzz.test_roundtrip_no_crash __________________
+
+self = <test_fuzz.TestRoundtripFuzz object at 0x00000167AD5D9E50>
+
+    @given(obj=serializable_values)
+>   @settings(max_examples=500, suppress_health_check=[HealthCheck.too_slow])
+               ^^^^^^^
+
+D:\ai\msc_serial\tests\test_fuzz.py:57: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+.cache\audit-env-py313\Lib\site-packages\hypothesis\core.py:769: in process_arguments_to_given
+    s.validate()
+.cache\audit-env-py313\Lib\site-packages\hypothesis\strategies\_internal\strategies.py:552: in validate
+    self.do_validate()
+.cache\audit-env-py313\Lib\site-packages\hypothesis\strategies\_internal\recursive.py:129: in do_validate
+    check_strategy(extended, f"extend({self.limited_base!r})")
+                                      ^^^^^^^^^^^^^^^^^^^^^
+.cache\audit-env-py313\Lib\site-packages\hypothesis\strategies\_internal\recursive.py:63: in __repr__
+    return f"LimitedStrategy({self.base_strategy!r})"
+                             ^^^^^^^^^^^^^^^^^^^^^^
+.cache\audit-env-py313\Lib\site-packages\hypothesis\strategies\_internal\strategies.py:1001: in __repr__
+    return "one_of({})".format(", ".join(map(repr, self.original_strategies)))
+                               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+.cache\audit-env-py313\Lib\site-packages\hypothesis\strategies\_internal\lazy.py:180: in __repr__
+    self.__representation = repr_call(
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+f = <function integers at 0x0000016792501E40>, args = (), kwargs = {}
+reorder = False
+
+    def repr_call(
+        f: Any, args: Sequence[object], kwargs: dict[str, object], *, reorder: bool = True
+    ) -> str:
+        # Note: for multi-line pretty-printing, see RepresentationPrinter.repr_call()
+        if reorder:
+            args, kwargs = convert_positional_arguments(f, args, kwargs)
+    
+        bits = [nicerepr(x) for x in args]
+    
+        for p in get_signature(f).parameters.values():
+            if p.name in kwargs and not p.kind.name.startswith("VAR_"):
+                bits.append(f"{p.name}={nicerepr(kwargs.pop(p.name))}")
+        if kwargs:
+            for a in sorted(kwargs):
+                bits.append(f"{a}={nicerepr(kwargs[a])}")
+    
+        rep = nicerepr(f)
+        if rep.startswith("lambda") and ":" in rep:
+            rep = f"({rep})"
+        repr_len = len(rep) + sum(len(b) for b in bits)  # approx
+        if repr_len > 30000:
+>           warnings.warn(
+                "Generating overly large repr. This is an expensive operation, and with "
+                f"a length of {repr_len//1000} kB is unlikely to be useful. Use -Wignore "
+                "to ignore the warning, or -Werror to get a traceback.",
+                HypothesisWarning,
+                stacklevel=2,
+            )
+E           hypothesis.errors.HypothesisWarning: Generating overly large repr. This is an expensive operation, and with a length of 40 kB is unlikely to be useful. Use -Wignore to ignore the warning, or -Werror to get a traceback.
+
+.cache\audit-env-py313\Lib\site-packages\hypothesis\internal\reflection.py:340: HypothesisWarning
+______________________ TestHMACFuzz.test_hmac_roundtrip _______________________
+
+self = <test_fuzz.TestHMACFuzz object at 0x00000167AD5DA350>
+
+    @given(obj=serializable_values, key=st.binary(min_size=16, max_size=64))
+>   @settings(max_examples=200, suppress_health_check=[HealthCheck.too_slow])
+               ^^^^^^^
+
+D:\ai\msc_serial\tests\test_fuzz.py:166: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+.cache\audit-env-py313\Lib\site-packages\hypothesis\core.py:769: in process_arguments_to_given
+    s.validate()
+.cache\audit-env-py313\Lib\site-packages\hypothesis\strategies\_internal\strategies.py:552: in validate
+    self.do_validate()
+.cache\audit-env-py313\Lib\site-packages\hypothesis\strategies\_internal\recursive.py:129: in do_validate
+    check_strategy(extended, f"extend({self.limited_base!r})")
+                                      ^^^^^^^^^^^^^^^^^^^^^
+.cache\audit-env-py313\Lib\site-packages\hypothesis\strategies\_internal\recursive.py:63: in __repr__
+    return f"LimitedStrategy({self.base_strategy!r})"
+                             ^^^^^^^^^^^^^^^^^^^^^^
+.cache\audit-env-py313\Lib\site-packages\hypothesis\strategies\_internal\strategies.py:1001: in __repr__
+    return "one_of({})".format(", ".join(map(repr, self.original_strategies)))
+                               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+.cache\audit-env-py313\Lib\site-packages\hypothesis\strategies\_internal\lazy.py:180: in __repr__
+    self.__representation = repr_call(
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+f = <function integers at 0x0000016792501E40>, args = (), kwargs = {}
+reorder = False
+
+    def repr_call(
+        f: Any, args: Sequence[object], kwargs: dict[str, object], *, reorder: bool = True
+    ) -> str:
+        # Note: for multi-line pretty-printing, see RepresentationPrinter.repr_call()
+        if reorder:
+            args, kwargs = convert_positional_arguments(f, args, kwargs)
+    
+        bits = [nicerepr(x) for x in args]
+    
+        for p in get_signature(f).parameters.values():
+            if p.name in kwargs and not p.kind.name.startswith("VAR_"):
+                bits.append(f"{p.name}={nicerepr(kwargs.pop(p.name))}")
+        if kwargs:
+            for a in sorted(kwargs):
+                bits.append(f"{a}={nicerepr(kwargs[a])}")
+    
+        rep = nicerepr(f)
+        if rep.startswith("lambda") and ":" in rep:
+            rep = f"({rep})"
+        repr_len = len(rep) + sum(len(b) for b in bits)  # approx
+        if repr_len > 30000:
+>           warnings.warn(
+                "Generating overly large repr. This is an expensive operation, and with "
+                f"a length of {repr_len//1000} kB is unlikely to be useful. Use -Wignore "
+                "to ignore the warning, or -Werror to get a traceback.",
+                HypothesisWarning,
+                stacklevel=2,
+            )
+E           hypothesis.errors.HypothesisWarning: Generating overly large repr. This is an expensive operation, and with a length of 40 kB is unlikely to be useful. Use -Wignore to ignore the warning, or -Werror to get a traceback.
+
+.cache\audit-env-py313\Lib\site-packages\hypothesis\internal\reflection.py:340: HypothesisWarning
+=========================== short test summary info ===========================
+FAILED tests/test_fuzz.py::TestRoundtripFuzz::test_roundtrip_no_crash - hypot...
+FAILED tests/test_fuzz.py::TestHMACFuzz::test_hmac_roundtrip - hypothesis.err...
+2 failed, 16 passed in 9.22s
