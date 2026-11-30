@@ -17,6 +17,9 @@ All notable changes to MSCS are documented here.
 - **Full `datetime` / `time` `fold` and `ZoneInfo` round-trip fidelity** — encode `fold=1` and `ZoneInfo` keys via validated additive metadata (`|fold=1`, `|tz=<key>`), with graceful fixed-offset fallback on hosts lacking IANA `tzdata`.
 - **Richer `inspect()` diagnostics and complete PEP 561 typing** — accept `bytes`, `bytearray`, and `memoryview` zero-copy in `inspect()`, report `has_hmac`, validate framing minimum lengths and `root_tag` (`!= 0x15` `_REF` and known tag), synchronize all 33 public symbols in `__all__` (`MAX_NDARRAY_DIMS`, `MAX_DIM_DIGITS`, `MAX_CLASS_PATH`, `Registry`, `unregister`, `clear_registry`, `list_registered`), and achieve zero errors under `mypy --strict` and `ruff`.
 
+### Changed
+- **Streaming incremental `dump()` and zero-copy `dumps()` trailer hashing** — `dump()` now writes through `_StreamingEncodeWriter` in 64 KiB chunks with on-the-fly `CRC32`/`HMAC-SHA256` computation (keeping peak memory bounded instead of buffering the entire encoded payload), `dumps()` hashes via `buf.getbuffer()` without copying, and `dump`/`load`/`dump_compressed`/`load_compressed` validate callable `.write`/`.read` and compression `level` (`-1..9`, `bool` rejected) fail-fast before emitting or reading bytes.
+
 ### Fixed
 - **Prevent encoder `id()` reuse aliasing and `repr()` set sorting** — retain strong references (`_pinned`) for transient objects yielded during encoding so CPython cannot reuse `id(obj)` mid-pass; sort already-encoded ref-free binary fragments for simple scalar `set`/`frozenset` instances (`_SIMPLE_SET_SCALARS`, including `Path` scalars) for deterministic output without ever invoking `repr()`.
 - **Clean `MSCEncodeError` on oversized `u16`-framed scalars** — raise `MSCEncodeError` instead of leaking `struct.error` when `Decimal`, `datetime`, or `time` encodings exceed 65,535 UTF-8 bytes.
@@ -28,8 +31,12 @@ All notable changes to MSCS are documented here.
 - Unregistered subclasses of builtin types continue to serialize as their base wire types (`int`, `str`, `list`, `dict`, `tuple`, etc.); registering a subclass opts into exact `_OBJ` round-tripping.
 - Forged `v2` headers setting reserved flag bits or simultaneous `CRC | HMAC` (`0x03`), `_OBJ` states with non-`str` keys, and `_PATH` payloads with embedded NUL bytes now fail closed with `MSCDecodeError`.
 
+### Release tooling
+- **Root-anchored `sdist` manifest and `.gitignore` hygiene** — anchor `[tool.hatch.build.targets.sdist]` `include` entries at repository root and explicitly exclude `/.forja/`, `/_criba/`, `/.claude/`, `/.codex/`, `/.agents/`, `/.benchmarks/`, `/.cache/`, and `RELEASING.md`; ignore `/.forja/` and `/.benchmarks/` in `.gitignore`.
+- **Hardened CI/CD and installed-package smoke checks** — add a `quality` job in `.github/workflows/ci.yml` running `ruff check src tests scripts` and `mypy --strict --ignore-missing-imports src`, enforce `pytest -W error -q` in `tests` and `optional`, install editable package with `--no-deps` and verify pinned `numpy==1.20.0`/`torch==2.8.0` versions at runtime, enable `attestations: true` and `gh release upload --clobber` in `.github/workflows/release.yml`, and exercise isolated `Registry` + streaming `dump()`/`inspect()` in `scripts/smoke_installed.py`.
+
 ### Tests
-- Suite grows from 408 to 635 regression, adversarial, and property cases (227 added across `test_fase1_juez.py`, `test_fase1_probador.py`, `test_fase2_juez.py`, and `test_fase2_probador.py`), passing with zero warnings under `pytest -W error` alongside 80/80 checks in `tests/security_audit.py`.
+- Suite grows from 408 to 676 regression, adversarial, and property cases (268 added across `test_fase1_juez.py`, `test_fase1_probador.py`, `test_fase2_juez.py`, `test_fase2_probador.py`, `test_fase3_juez.py`, and `test_fase3_probador.py`), passing with zero warnings under `pytest -W error` alongside 80 OK, 2 informational notes, 0 failures in `tests/security_audit.py`.
 
 ## [2.6.1] - 2026-09-13
 

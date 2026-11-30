@@ -3,7 +3,7 @@
 Binary serialization for Python with explicit class registration, optional
 HMAC-SHA256 authentication, and NumPy/PyTorch support.
 
-Version **2.6.1** · Python **3.9+** · MIT license
+Version **2.7.0** · Python **3.9+** · MIT license
 
 MSCS supports primitive values, containers, shared references, many cyclic
 graphs, registered classes and dataclasses. It uses its own wire format;
@@ -124,18 +124,42 @@ passing unresolved tuple state into an opaque `__setstate__` fail with
 | Function | Purpose |
 | --- | --- |
 | `dumps(obj, **options)` / `loads(blob, **options)` | Encode/decode bytes. |
-| `dump(obj, file, **options)` / `load(file, **options)` | Use an open binary file. |
+| `dump(obj, file, **options)` / `load(file, **options)` | Stream to/from an open binary file (`dump()` streams incrementally with bounded memory). |
 | `dump_compressed(obj, file, level=6, **options)` / `load_compressed(file, **options)` | Use a bounded zlib container around an MSCS message. |
-| `register(cls)` / `register_alias(name, cls)` | Allow a class or its former wire name. |
+| `Registry(copy_default=False)` | Create an isolated, thread-safe class registry. |
+| `register(cls)` / `register_alias(name, cls)` | Allow a class or its former wire name in the default registry. |
 | `register_module(module)` | Register classes from a trusted module; review what it exposes. |
-| `copy(obj)` | Round-trip a trusted object with non-strict fallback behavior. |
-| `inspect(blob)` | Read basic framing metadata; does not authenticate or validate the entire message. |
+| `unregister(target)` / `clear_registry()` / `list_registered()` | Remove an entry, clear, or inspect a copy of the default registry. |
+| `copy(obj, **options)` | Round-trip a trusted object with non-strict fallback behavior. |
+| `inspect(blob)` | Read framing metadata from `bytes`, `bytearray`, or `memoryview` (including `has_crc` and `has_hmac`); does not authenticate or validate the entire message. |
 | `benchmark(obj, rounds=100)` | Run the included local serialization benchmark. |
 
-Encoding options are `with_crc`, `hmac_key` and `max_depth`. Decoding options
-are `strict`, `hmac_key`, `max_size`, `max_depth` and `max_hash_work`.
+Encoding options are `with_crc`, `hmac_key`, `max_depth` and `registry`. Decoding options
+are `strict`, `hmac_key`, `max_size`, `max_depth`, `max_hash_work` and `registry`.
+`copy()` accepts `max_depth` and `registry`.
 Catch `MSCError` for library errors, or its subclasses `MSCEncodeError`,
 `MSCDecodeError` and `MSCSecurityError` for more specific handling.
+
+## Upgrading to 2.7
+
+- Isolated registries are available via `mscs.Registry()` and the `registry=`
+  keyword option on `dumps`, `loads`, `dump`, `load`, `dump_compressed`,
+  `load_compressed` and `copy`, alongside `unregister`, `clear_registry` and
+  `list_registered`.
+- Registered subclasses of `NamedTuple`, `OrderedDict`, `defaultdict`, and
+  builtin containers/scalars (`list`, `dict`, `set`, `frozenset`, `deque`,
+  `int`, `float`, `complex`, `str`, `bytes`, `bytearray`) now preserve their
+  exact registered class identity; unregistered subclasses continue to
+  serialize as their base wire types.
+- `datetime` and `time` values with `fold=1` or `ZoneInfo` timezones encode
+  additive metadata (`|fold=1`, `|tz=<key>`) that requires 2.7+ readers;
+  values with `fold=0` and without `ZoneInfo` remain wire-identical to 2.6.
+- Forged `v2` headers setting reserved flag bits or both `CRC` and `HMAC`
+  (`0x03`), `_OBJ` states with non-`str` keys, and `_PATH` values with
+  embedded NUL bytes now fail closed with `MSCDecodeError`.
+- `dump()` now writes incrementally in bounded chunks with on-the-fly CRC32 /
+  HMAC-SHA256 calculation, and validates options and `file.write` upfront
+  before emitting any bytes.
 
 ## Upgrading to 2.6
 
