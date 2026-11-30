@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "mscs"
-version = "2.6.0"
+version = "2.6.1"
 description = "Binary serialization with explicit class registration, HMAC authentication and optional NumPy/PyTorch support."
 readme = "README.md"
 license = "MIT"
@@ -49,7 +49,8 @@ Issues = "https://github.com/ElEscribanoSilente/MSC-Serial/issues"
 Changelog = "https://github.com/ElEscribanoSilente/MSC-Serial/blob/main/CHANGELOG.md"
 
 [tool.hatch.build.targets.sdist]
-include = ["src/mscs/", "tests/", "README.md", "CHANGELOG.md", "LICENSE", "pyproject.toml", "RELEASING.md", "SECURITY.md", ".gitignore", "scripts/"]
+exclude = ["RELEASING.md"]
+include = ["src/mscs/", "tests/", "README.md", "CHANGELOG.md", "LICENSE", "pyproject.toml", "SECURITY.md", ".gitignore", "scripts/"]
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/mscs"]

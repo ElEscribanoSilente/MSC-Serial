@@ -22,6 +22,11 @@ def require(condition, message):
         raise SystemExit(message)
 
 
+def reject_internal_docs(names):
+    require(not any(name.rsplit("/", 1)[-1].casefold() == "releasing.md" for name in names),
+            "RELEASING.md must not be included in distributions")
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--dist", type=Path)
@@ -69,6 +74,7 @@ def main():
 
     with zipfile.ZipFile(args.dist / wheel_name) as archive:
         names = archive.namelist()
+        reject_internal_docs(names)
         prefix = "mscs-" + version + ".dist-info/"
         required = {n.removeprefix("src/") for n in sources} | {
             prefix + "METADATA", prefix + "WHEEL", prefix + "RECORD", prefix + "licenses/LICENSE"}
@@ -79,7 +85,7 @@ def main():
                 "Wheel license differs")
         metadata_ok(archive.read(prefix + "METADATA"))
 
-    docs = {".gitignore", "README.md", "CHANGELOG.md", "LICENSE", "pyproject.toml", "RELEASING.md", "SECURITY.md"}
+    docs = {".gitignore", "README.md", "CHANGELOG.md", "LICENSE", "pyproject.toml", "SECURITY.md"}
     public = dict(sources)
     for folder in ("tests", "scripts"):
         for path in (ROOT / folder).rglob("*.py"):
@@ -91,6 +97,7 @@ def main():
         require(all(m.isfile() and m.name.startswith(prefix) for m in members),
                 "Unsafe sdist member")
         names = [m.name[len(prefix):] for m in members]
+        reject_internal_docs(names)
         require(set(names) == set(public) | {"PKG-INFO"} and len(names) == len(set(names)),
                 "Unexpected or missing sdist contents")
         for name, data in public.items():
