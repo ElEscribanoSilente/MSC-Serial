@@ -48,6 +48,17 @@ def main():
     cycle.append(cycle)
     restored = mscs.loads(mscs.dumps(cycle))
     assert restored[0] is restored
+
+    reg = mscs.Registry()
+    reg.register(State)
+    reg.register(Record)
+    stream = io.BytesIO()
+    mscs.dump(source, stream, hmac_key=key, registry=reg)
+    stream.seek(0)
+    assert stream.getvalue() == mscs.dumps(source, hmac_key=key, registry=reg)
+    assert mscs.load(stream, hmac_key=key, registry=reg).state is State.READY
+    assert mscs.inspect(encoded)["has_hmac"] is True
+
     print("Installed smoke OK:", mscs.__version__, sys.version.split()[0], package_path)
 
 

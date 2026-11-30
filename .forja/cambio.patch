@@ -1,39 +1,1799 @@
+diff --git a/.github/workflows/ci.yml b/.github/workflows/ci.yml
+--- a/.github/workflows/ci.yml
++++ b/.github/workflows/ci.yml
+@@ -9,6 +9,21 @@
+   contents: read
+ 
+ jobs:
++  quality:
++    name: Lint and strict types
++    runs-on: ubuntu-latest
++    timeout-minutes: 10
++    steps:
++      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
++        with:
++          persist-credentials: false
++      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
++        with:
++          python-version: "3.13"
++      - run: python -m pip install ruff mypy pytest hypothesis
++      - run: ruff check src tests scripts
++      - run: mypy --strict --ignore-missing-imports src
++
+   tests:
+     name: Base / ${{ matrix.os }} / Python ${{ matrix.python }}
+     runs-on: ${{ matrix.os }}
+@@ -26,7 +41,7 @@
+         with:
+           python-version: ${{ matrix.python }}
+       - run: python -m pip install -e ".[test]"
+-      - run: python -m pytest -q
++      - run: python -m pytest -W error -q
+       - run: python tests/security_audit.py
+         env:
+           PYTHONPATH: src
+@@ -61,10 +76,12 @@
+           TORCH_SPEC: ${{ matrix.torch }}
+         shell: bash
+         run: |
++          python -m pip install "pytest>=7.0" "hypothesis>=6.0"
++          python -m pip install "$TORCH_SPEC" --index-url https://download.pytorch.org/whl/cpu
+           python -m pip install "$NUMPY_SPEC"
+-          python -m pip install "$TORCH_SPEC" --index-url https://download.pytorch.org/whl/cpu
+-          python -m pip install -e ".[all,test]"
+-      - run: python -m pytest -q
++          python -m pip install --no-deps -e .
++          python -c "import os, numpy, torch; exp_np = os.environ['NUMPY_SPEC']; assert exp_np == 'numpy' or 'numpy==' + numpy.__version__ == exp_np, numpy.__version__; exp_th = os.environ['TORCH_SPEC']; assert exp_th == 'torch' or torch.__version__.split('+')[0] == exp_th.split('==')[1], torch.__version__"
++      - run: python -m pytest -W error -q
+       - run: python tests/security_audit.py
+         env:
+           PYTHONPATH: src
+diff --git a/.github/workflows/release.yml b/.github/workflows/release.yml
+--- a/.github/workflows/release.yml
++++ b/.github/workflows/release.yml
+@@ -46,6 +46,7 @@
+         uses: pypa/gh-action-pypi-publish@dc37677b2e1c63e2034f94d8a5b11f265b73ba33 # release/v1
+         with:
+           packages-dir: dist/
++          attestations: true
+ 
+   github-assets:
+     needs: [validate, publish]
+@@ -67,4 +68,4 @@
+         run: |
+           cd dist
+           sha256sum --check SHA256SUMS
+-          gh release upload "$RELEASE_TAG" -- *.whl *.tar.gz SHA256SUMS
++          gh release upload "$RELEASE_TAG" --clobber -- *.whl *.tar.gz SHA256SUMS
+diff --git a/.gitignore b/.gitignore
+--- a/.gitignore
++++ b/.gitignore
+@@ -64,6 +64,8 @@
+ /.agents/
+ /_criba/
+ /CLAUDE.md
++/.forja/
++/.benchmarks/
+ 
+ # Maintainer-only release notes
+ /RELEASING.md
 diff --git a/CHANGELOG.md b/CHANGELOG.md
 --- a/CHANGELOG.md
 +++ b/CHANGELOG.md
-@@ -1,6 +1,35 @@
- # Changelog
+@@ -17,6 +17,9 @@
+ - **Full `datetime` / `time` `fold` and `ZoneInfo` round-trip fidelity** — encode `fold=1` and `ZoneInfo` keys via validated additive metadata (`|fold=1`, `|tz=<key>`), with graceful fixed-offset fallback on hosts lacking IANA `tzdata`.
+ - **Richer `inspect()` diagnostics and complete PEP 561 typing** — accept `bytes`, `bytearray`, and `memoryview` zero-copy in `inspect()`, report `has_hmac`, validate framing minimum lengths and `root_tag` (`!= 0x15` `_REF` and known tag), synchronize all 33 public symbols in `__all__` (`MAX_NDARRAY_DIMS`, `MAX_DIM_DIGITS`, `MAX_CLASS_PATH`, `Registry`, `unregister`, `clear_registry`, `list_registered`), and achieve zero errors under `mypy --strict` and `ruff`.
  
- All notable changes to MSCS are documented here.
++### Changed
++- **Streaming incremental `dump()` and zero-copy `dumps()` trailer hashing** — `dump()` now writes through `_StreamingEncodeWriter` in 64 KiB chunks with on-the-fly `CRC32`/`HMAC-SHA256` computation (keeping peak memory bounded instead of buffering the entire encoded payload), `dumps()` hashes via `buf.getbuffer()` without copying, and `dump`/`load`/`dump_compressed`/`load_compressed` validate callable `.write`/`.read` and compression `level` (`-1..9`, `bool` rejected) fail-fast before emitting or reading bytes.
 +
-+## [2.7.0] — 2026-11-30
-+
-+### Security
-+- **Eliminate `_Pending` sentinel escape across all decoder paths** — track shallow and deep open references via dual counters (`_pending_objs`, `_pending_deep_objs`) in `_assign_obj_attr` and guard deferred resolution so unfinished `_Pending` placeholders never reach custom `__setattr__`, `@property` setters, `__setstate__`, `Enum._missing_`, `set`, `frozenset`, or `dict` keys; unresolved cycles fail closed with `MSCDecodeError`.
-+- **Block native hashing during open ancestor windows** — prevent `tuple`, `frozenset`, and frozen dataclasses/objects whose transitively reachable subgraphs still hold open references or deferred objects from triggering native `__hash__` before full materialization.
-+- **Bound `_NDARRAY` / `_TENSOR` metadata splitting and class-path length** — inspect pipe counts with C-level `meta.count('|')` before calling `.split('|')` (stopping multi-megabyte pipe-bomb amplification), enforce strict ASCII digits in `_parse_shape()` and `requires_grad in ('0', '1')`, and cap `_ENUM` / `_OBJ` class paths at `MAX_CLASS_PATH` (4,096 UTF-8 bytes).
-+- **Replace recursive deferred resolution with iterative traversal** — rewrite `_resolve_ref()`, `_contains_pending()`, and `_collect_pending_refs()` using explicit stacks/queues so deep reference cascades (1,500+ nodes) respect `max_depth` cleanly instead of raising `RecursionError`.
-+- **Enforce fail-fast API validation and strict wire-header / state checks** — validate numeric resource limits (`bool` rejected, non-negative `int` required), `hmac_key` (`bytes`, `bytearray`, or `memoryview`), and `registry` (`Registry` or `None`) upfront before reading streams or dispatching `v1` payloads; prevent stale deferred dict fix-ups from clobbering later duplicate keys; require `type(state) is dict` with `str` keys on `_OBJ` payloads; reject reserved `v2` header flags (`flags & ~0x03`) and `0x03` (`CRC | HMAC`); validate `ZoneInfo` keys against `_RE_TZ_KEY` (max 128 chars); and promote null-byte `_PATH` checks in `tests/security_audit.py` from informational note to hard rejection.
-+
-+### Added
-+- **Isolated, thread-safe `mscs.Registry`** — add instantiable `Registry(copy_default=False)` backed by `threading.RLock` (`register`, `register_alias`, `register_module`, `unregister`, `clear`, `get`, `resolve`, `is_registered_class`, `list_registered`, `copy`, `__contains__`, `__len__`), module-level helpers (`unregister`, `clear_registry`, `list_registered`), and keyword-only `registry=` support across `dumps`, `loads`, `dump`, `load`, `dump_compressed`, `load_compressed`, and `copy`.
-+- **Exact-type preservation for registered builtin and collection subclasses** — dispatch core wire tags by exact runtime type (`_EXACT_WIRE_TYPES`) so registered `NamedTuple`, `OrderedDict`, `defaultdict` (with registered or builtin `default_factory`), and custom subclasses of `list`, `dict`, `set`, `frozenset`, `deque`, `int`, `float`, `complex`, `str`, `bytes`, and `bytearray` round-trip via `_OBJ` with exact class identity, element/key ordering, `maxlen`, attributes/slots, and cycle support.
-+- **Full `datetime` / `time` `fold` and `ZoneInfo` round-trip fidelity** — encode `fold=1` and `ZoneInfo` keys via validated additive metadata (`|fold=1`, `|tz=<key>`), with graceful fixed-offset fallback on hosts lacking IANA `tzdata`.
-+- **Richer `inspect()` diagnostics and complete PEP 561 typing** — accept `bytes`, `bytearray`, and `memoryview` zero-copy in `inspect()`, report `has_hmac`, validate framing minimum lengths and `root_tag` (`!= 0x15` `_REF` and known tag), synchronize all 33 public symbols in `__all__` (`MAX_NDARRAY_DIMS`, `MAX_DIM_DIGITS`, `MAX_CLASS_PATH`, `Registry`, `unregister`, `clear_registry`, `list_registered`), and achieve zero errors under `mypy --strict` and `ruff`.
-+
-+### Fixed
-+- **Prevent encoder `id()` reuse aliasing and `repr()` set sorting** — retain strong references (`_pinned`) for transient objects yielded during encoding so CPython cannot reuse `id(obj)` mid-pass; sort already-encoded ref-free binary fragments for simple scalar `set`/`frozenset` instances (`_SIMPLE_SET_SCALARS`, including `Path` scalars) for deterministic output without ever invoking `repr()`.
-+- **Clean `MSCEncodeError` on oversized `u16`-framed scalars** — raise `MSCEncodeError` instead of leaking `struct.error` when `Decimal`, `datetime`, or `time` encodings exceed 65,535 UTF-8 bytes.
-+- **Decouple `copy()` from untrusted `MAX_HASH_WORK` ceiling and validate `benchmark()`** — pass `max_hash_work=sys.maxsize` inside `copy()` (while forwarding `max_depth` and `registry` with `strict=False`) so large trusted hashed graphs copy cleanly; validate `rounds` as `int >= 1` in `benchmark()`.
-+- **Eliminate Hypothesis large-integer warning and expand fuzz tag coverage** — replace the 19,728-digit decimal bound in `tests/test_fuzz.py` with binary `int.from_bytes` generation up to `MAX_INT_BYTES` (zero warnings under `pytest -W error`) and add `_DEQUE` (`0x1A`) to tag-suffix fuzzing.
-+
-+### Compatibility
-+- All valid `v1` and `v2` payloads remain readable. `datetime` and `time` values with `fold=0` and without `ZoneInfo` produce identical wire bytes to 2.6.x; payloads carrying `|fold=1` or `|tz=<key>` require 2.7.0+ readers.
-+- Unregistered subclasses of builtin types continue to serialize as their base wire types (`int`, `str`, `list`, `dict`, `tuple`, etc.); registering a subclass opts into exact `_OBJ` round-tripping.
-+- Forged `v2` headers setting reserved flag bits or simultaneous `CRC | HMAC` (`0x03`), `_OBJ` states with non-`str` keys, and `_PATH` payloads with embedded NUL bytes now fail closed with `MSCDecodeError`.
+ ### Fixed
+ - **Prevent encoder `id()` reuse aliasing and `repr()` set sorting** — retain strong references (`_pinned`) for transient objects yielded during encoding so CPython cannot reuse `id(obj)` mid-pass; sort already-encoded ref-free binary fragments for simple scalar `set`/`frozenset` instances (`_SIMPLE_SET_SCALARS`, including `Path` scalars) for deterministic output without ever invoking `repr()`.
+ - **Clean `MSCEncodeError` on oversized `u16`-framed scalars** — raise `MSCEncodeError` instead of leaking `struct.error` when `Decimal`, `datetime`, or `time` encodings exceed 65,535 UTF-8 bytes.
+@@ -28,8 +31,12 @@
+ - Unregistered subclasses of builtin types continue to serialize as their base wire types (`int`, `str`, `list`, `dict`, `tuple`, etc.); registering a subclass opts into exact `_OBJ` round-tripping.
+ - Forged `v2` headers setting reserved flag bits or simultaneous `CRC | HMAC` (`0x03`), `_OBJ` states with non-`str` keys, and `_PATH` payloads with embedded NUL bytes now fail closed with `MSCDecodeError`.
+ 
+-### Tests
+-- Suite grows from 408 to 635 regression, adversarial, and property cases (227 added across `test_fase1_juez.py`, `test_fase1_probador.py`, `test_fase2_juez.py`, and `test_fase2_probador.py`), passing with zero warnings under `pytest -W error` alongside 80/80 checks in `tests/security_audit.py`.
++### Release tooling
++- **Root-anchored `sdist` manifest and `.gitignore` hygiene** — anchor `[tool.hatch.build.targets.sdist]` `include` entries at repository root and explicitly exclude `/.forja/`, `/_criba/`, `/.claude/`, `/.codex/`, `/.agents/`, `/.benchmarks/`, `/.cache/`, and `RELEASING.md`; ignore `/.forja/` and `/.benchmarks/` in `.gitignore`.
++- **Hardened CI/CD and installed-package smoke checks** — add a `quality` job in `.github/workflows/ci.yml` running `ruff check src tests scripts` and `mypy --strict --ignore-missing-imports src`, enforce `pytest -W error -q` in `tests` and `optional`, install editable package with `--no-deps` and verify pinned `numpy==1.20.0`/`torch==2.8.0` versions at runtime, enable `attestations: true` and `gh release upload --clobber` in `.github/workflows/release.yml`, and exercise isolated `Registry` + streaming `dump()`/`inspect()` in `scripts/smoke_installed.py`.
 +
 +### Tests
-+- Suite grows from 408 to 635 regression, adversarial, and property cases (227 added across `test_fase1_juez.py`, `test_fase1_probador.py`, `test_fase2_juez.py`, and `test_fase2_probador.py`), passing with zero warnings under `pytest -W error` alongside 80/80 checks in `tests/security_audit.py`.
++- Suite grows from 408 to 676 regression, adversarial, and property cases (268 added across `test_fase1_juez.py`, `test_fase1_probador.py`, `test_fase2_juez.py`, `test_fase2_probador.py`, `test_fase3_juez.py`, and `test_fase3_probador.py`), passing with zero warnings under `pytest -W error` alongside 80 OK, 2 informational notes, 0 failures in `tests/security_audit.py`.
  
  ## [2.6.1] - 2026-09-13
  
+diff --git a/README.md b/README.md
+--- a/README.md
++++ b/README.md
+@@ -3,7 +3,7 @@
+ Binary serialization for Python with explicit class registration, optional
+ HMAC-SHA256 authentication, and NumPy/PyTorch support.
+ 
+-Version **2.6.1** · Python **3.9+** · MIT license
++Version **2.7.0** · Python **3.9+** · MIT license
+ 
+ MSCS supports primitive values, containers, shared references, many cyclic
+ graphs, registered classes and dataclasses. It uses its own wire format;
+@@ -124,18 +124,42 @@
+ | Function | Purpose |
+ | --- | --- |
+ | `dumps(obj, **options)` / `loads(blob, **options)` | Encode/decode bytes. |
+-| `dump(obj, file, **options)` / `load(file, **options)` | Use an open binary file. |
++| `dump(obj, file, **options)` / `load(file, **options)` | Stream to/from an open binary file (`dump()` streams incrementally with bounded memory). |
+ | `dump_compressed(obj, file, level=6, **options)` / `load_compressed(file, **options)` | Use a bounded zlib container around an MSCS message. |
+-| `register(cls)` / `register_alias(name, cls)` | Allow a class or its former wire name. |
++| `Registry(copy_default=False)` | Create an isolated, thread-safe class registry. |
++| `register(cls)` / `register_alias(name, cls)` | Allow a class or its former wire name in the default registry. |
+ | `register_module(module)` | Register classes from a trusted module; review what it exposes. |
+-| `copy(obj)` | Round-trip a trusted object with non-strict fallback behavior. |
+-| `inspect(blob)` | Read basic framing metadata; does not authenticate or validate the entire message. |
++| `unregister(target)` / `clear_registry()` / `list_registered()` | Remove an entry, clear, or inspect a copy of the default registry. |
++| `copy(obj, **options)` | Round-trip a trusted object with non-strict fallback behavior. |
++| `inspect(blob)` | Read framing metadata from `bytes`, `bytearray`, or `memoryview` (including `has_crc` and `has_hmac`); does not authenticate or validate the entire message. |
+ | `benchmark(obj, rounds=100)` | Run the included local serialization benchmark. |
+ 
+-Encoding options are `with_crc`, `hmac_key` and `max_depth`. Decoding options
+-are `strict`, `hmac_key`, `max_size`, `max_depth` and `max_hash_work`.
++Encoding options are `with_crc`, `hmac_key`, `max_depth` and `registry`. Decoding options
++are `strict`, `hmac_key`, `max_size`, `max_depth`, `max_hash_work` and `registry`.
++`copy()` accepts `max_depth` and `registry`.
+ Catch `MSCError` for library errors, or its subclasses `MSCEncodeError`,
+ `MSCDecodeError` and `MSCSecurityError` for more specific handling.
++
++## Upgrading to 2.7
++
++- Isolated registries are available via `mscs.Registry()` and the `registry=`
++  keyword option on `dumps`, `loads`, `dump`, `load`, `dump_compressed`,
++  `load_compressed` and `copy`, alongside `unregister`, `clear_registry` and
++  `list_registered`.
++- Registered subclasses of `NamedTuple`, `OrderedDict`, `defaultdict`, and
++  builtin containers/scalars (`list`, `dict`, `set`, `frozenset`, `deque`,
++  `int`, `float`, `complex`, `str`, `bytes`, `bytearray`) now preserve their
++  exact registered class identity; unregistered subclasses continue to
++  serialize as their base wire types.
++- `datetime` and `time` values with `fold=1` or `ZoneInfo` timezones encode
++  additive metadata (`|fold=1`, `|tz=<key>`) that requires 2.7+ readers;
++  values with `fold=0` and without `ZoneInfo` remain wire-identical to 2.6.
++- Forged `v2` headers setting reserved flag bits or both `CRC` and `HMAC`
++  (`0x03`), `_OBJ` states with non-`str` keys, and `_PATH` values with
++  embedded NUL bytes now fail closed with `MSCDecodeError`.
++- `dump()` now writes incrementally in bounded chunks with on-the-fly CRC32 /
++  HMAC-SHA256 calculation, and validates options and `file.write` upfront
++  before emitting any bytes.
+ 
+ ## Upgrading to 2.6
+ 
+diff --git a/pyproject.toml b/pyproject.toml
+--- a/pyproject.toml
++++ b/pyproject.toml
+@@ -4,7 +4,7 @@
+ 
+ [project]
+ name = "mscs"
+-version = "2.6.1"
++version = "2.7.0"
+ description = "Binary serialization with explicit class registration, HMAC authentication and optional NumPy/PyTorch support."
+ readme = "README.md"
+ license = "MIT"
+@@ -49,8 +49,8 @@
+ Changelog = "https://github.com/ElEscribanoSilente/MSC-Serial/blob/main/CHANGELOG.md"
+ 
+ [tool.hatch.build.targets.sdist]
+-exclude = ["RELEASING.md"]
+-include = ["src/mscs/", "tests/", "README.md", "CHANGELOG.md", "LICENSE", "pyproject.toml", "SECURITY.md", ".gitignore", "scripts/"]
++exclude = ["RELEASING.md", "/.forja/", "/_criba/", "/.claude/", "/.codex/", "/.agents/", "/.benchmarks/", "/.cache/"]
++include = ["/src/mscs/", "/tests/", "/README.md", "/CHANGELOG.md", "/LICENSE", "/pyproject.toml", "/SECURITY.md", "/.gitignore", "/scripts/"]
+ 
+ [tool.hatch.build.targets.wheel]
+ packages = ["src/mscs"]
+diff --git a/scripts/smoke_installed.py b/scripts/smoke_installed.py
+--- a/scripts/smoke_installed.py
++++ b/scripts/smoke_installed.py
+@@ -48,6 +48,17 @@
+     cycle.append(cycle)
+     restored = mscs.loads(mscs.dumps(cycle))
+     assert restored[0] is restored
++
++    reg = mscs.Registry()
++    reg.register(State)
++    reg.register(Record)
++    stream = io.BytesIO()
++    mscs.dump(source, stream, hmac_key=key, registry=reg)
++    stream.seek(0)
++    assert stream.getvalue() == mscs.dumps(source, hmac_key=key, registry=reg)
++    assert mscs.load(stream, hmac_key=key, registry=reg).state is State.READY
++    assert mscs.inspect(encoded)["has_hmac"] is True
++
+     print("Installed smoke OK:", mscs.__version__, sys.version.split()[0], package_path)
+ 
+ 
+diff --git a/src/mscs/_core.py b/src/mscs/_core.py
+--- a/src/mscs/_core.py
++++ b/src/mscs/_core.py
+@@ -1,5 +1,5 @@
+ """
+-MSC Serial v2.6
++MSC Serial v2.7
+ ===============
+ Reemplazo personal y seguro de pickle.
+ 
+@@ -10,7 +10,7 @@
+          referencias circulares.
+ 
+ API compatible con pickle:
+-  msc.dump(obj, file)
++  msc.dump(obj, file)         # streaming incremental (memoria acotada)
+   msc.load(file)
+   msc.dumps(obj) -> bytes
+   msc.loads(data) -> obj
+@@ -18,9 +18,13 @@
+   msc.load_compressed(file)
+ 
+ Extras:
++  msc.Registry()              # registro aislado por instancia
+   msc.register(cls)           # registrar clase segura para deserialización
+   msc.register_alias(old, c)  # alias para clases renombradas (backward compat)
+   msc.register_module(mod)    # registrar todas las clases de un módulo
++  msc.unregister(cls)         # desregistrar clase del registro global
++  msc.clear_registry()        # limpiar registro global
++  msc.list_registered()       # listar clases registradas
+   msc.inspect(data) -> dict   # metadata sin deserializar
+   msc.benchmark(obj) -> dict  # medir rendimiento
+   msc.copy(obj) -> obj        # deep copy via round-trip
+@@ -228,7 +232,7 @@
+ except ImportError:
+     _torch = None
+ 
+-__version__ = "2.6.1"
++__version__ = "2.7.0"
+ __all__ = [
+     "__version__",
+     "dump", "load", "dumps", "loads",
+@@ -724,10 +728,10 @@
+     __slots__ = ('buf', 'depth', 'refs', 'ref_counter', 'use_refs', '_pinned',
+                  'max_depth', 'registry')
+ 
+-    def __init__(self, buf: io.BytesIO, *, use_refs: bool = True,
++    def __init__(self, buf: _BinaryWriter, *, use_refs: bool = True,
+                  max_depth: Optional[int] = None,
+                  registry: Optional[Registry] = None) -> None:
+-        self.buf = buf
++        self.buf: _BinaryWriter = buf
+         self.depth = 0
+         self.refs: Dict[int, int] = {}   # id(obj) -> ref_id
+         self.ref_counter = 0
+@@ -2412,6 +2416,78 @@
+ 
+ # ──────────────────────── PUBLIC API ──────────────────────────────
+ 
++_STREAM_CHUNK_SIZE = 65536
++
++
++def _encode_flags(with_crc: bool, hmac_key: Optional[bytes]) -> int:
++    if with_crc and hmac_key is not None:
++        raise MSCEncodeError(
++            "with_crc y hmac_key son mutuamente exclusivos. "
++            "HMAC ya incluye protección de integridad."
++        )
++    flags = 0x00
++    if with_crc:
++        flags |= 0x01
++    if hmac_key is not None:
++        flags |= 0x02
++    return flags
++
++
++class _StreamingEncodeWriter:
++    """Escritor incremental con buffer acotado y cálculo al vuelo de CRC32/HMAC."""
++
++    __slots__ = ('_sink', '_with_crc', '_crc', '_mac', '_buf')
++
++    def __init__(
++        self,
++        sink: _BinaryWriter,
++        *,
++        with_crc: bool = False,
++        hmac_key: Optional[bytes] = None,
++    ) -> None:
++        self._sink = sink
++        self._with_crc = with_crc
++        self._crc = 0
++        self._mac: Optional[hmac.HMAC] = (
++            hmac.new(hmac_key, None, hashlib.sha256)
++            if hmac_key is not None
++            else None
++        )
++        self._buf = bytearray()
++
++    def _emit_bytes(self, data: bytes) -> None:
++        if type(data) is not bytes:
++            data = bytes(data)
++        if self._with_crc:
++            self._crc = zlib.crc32(data, self._crc) & 0xFFFFFFFF
++        elif self._mac is not None:
++            self._mac.update(data)
++        self._sink.write(data)
++
++    def write(self, data: bytes, /) -> int:
++        n = len(data)
++        if n >= _STREAM_CHUNK_SIZE:
++            if self._buf:
++                self._emit_bytes(bytes(self._buf))
++                self._buf.clear()
++            self._emit_bytes(data)
++            return n
++        self._buf.extend(data)
++        if len(self._buf) >= _STREAM_CHUNK_SIZE:
++            self._emit_bytes(bytes(self._buf))
++            self._buf.clear()
++        return n
++
++    def finalize(self) -> None:
++        if self._buf:
++            self._emit_bytes(bytes(self._buf))
++            self._buf.clear()
++        if self._with_crc:
++            self._sink.write(struct.pack('<I', self._crc))
++        elif self._mac is not None:
++            self._sink.write(self._mac.digest())
++
++
+ def dumps(obj: Any, *, with_crc: bool = False,
+           hmac_key: Optional[bytes] = None,
+           max_depth: Optional[int] = None,
+@@ -2432,29 +2508,23 @@
+     reg = _validate_registry(registry)
+     hmac_key = _validate_hmac_key(hmac_key)
+     _validate_limit(max_depth, MAX_DEPTH, 'max_depth')
+-    if with_crc and hmac_key is not None:
+-        raise MSCEncodeError(
+-            "with_crc y hmac_key son mutuamente exclusivos. "
+-            "HMAC ya incluye protección de integridad."
+-        )
++    flags = _encode_flags(with_crc, hmac_key)
+     buf = io.BytesIO()
+     buf.write(MAGIC + VERSION)
+-    flags = 0x00
+-    if with_crc:
+-        flags |= 0x01
+-    if hmac_key is not None:
+-        flags |= 0x02
+     buf.write(struct.pack('B', flags))
+     enc = _Encoder(buf, max_depth=max_depth, registry=reg)
+     enc.encode(obj)
+-    data = buf.getvalue()
+-    if with_crc:
+-        crc = zlib.crc32(data) & 0xFFFFFFFF
+-        data += struct.pack('<I', crc)
+-    if hmac_key is not None:
+-        mac = hmac.new(hmac_key, data, hashlib.sha256).digest()
+-        data += mac
+-    return data
++    trailer: Optional[bytes] = None
++    if with_crc or hmac_key is not None:
++        with buf.getbuffer() as view:
++            if with_crc:
++                crc = zlib.crc32(view) & 0xFFFFFFFF
++                trailer = struct.pack('<I', crc)
++            elif hmac_key is not None:
++                trailer = hmac.new(hmac_key, view, hashlib.sha256).digest()
++    if trailer is not None:
++        buf.write(trailer)
++    return buf.getvalue()
+ 
+ 
+ def loads(data: bytes, *, strict: bool = True,
+@@ -2613,12 +2683,19 @@
+          hmac_key: Optional[bytes] = None,
+          max_depth: Optional[int] = None,
+          registry: Optional[Registry] = None) -> None:
+-    """Serializa obj al archivo (modo binario)."""
++    """Serializa obj al archivo (modo binario) en streaming incremental."""
+     reg = _validate_registry(registry)
+     hmac_key = _validate_hmac_key(hmac_key)
+     _validate_limit(max_depth, MAX_DEPTH, 'max_depth')
+-    file.write(dumps(obj, with_crc=with_crc, hmac_key=hmac_key,
+-                     max_depth=max_depth, registry=reg))
++    if not callable(getattr(file, 'write', None)):
++        raise TypeError("file debe tener un método write() invocable")
++    flags = _encode_flags(with_crc, hmac_key)
++    writer = _StreamingEncodeWriter(file, with_crc=with_crc, hmac_key=hmac_key)
++    writer.write(MAGIC + VERSION)
++    writer.write(struct.pack('B', flags))
++    enc = _Encoder(writer, max_depth=max_depth, registry=reg)
++    enc.encode(obj)
++    writer.finalize()
+ 
+ 
+ def load(file: _BinaryReader, *, strict: bool = True,
+@@ -2637,6 +2714,8 @@
+     size_limit = _validate_limit(max_size, MAX_SIZE, 'max_size')
+     _validate_limit(max_depth, MAX_DEPTH, 'max_depth')
+     _validate_limit(max_hash_work, MAX_HASH_WORK, 'max_hash_work')
++    if not callable(getattr(file, 'read', None)):
++        raise TypeError("file debe tener un método read() invocable")
+     data = file.read(size_limit + 1)
+     if len(data) > size_limit:
+         raise MSCDecodeError(
+@@ -2655,6 +2734,12 @@
+                     registry: Optional[Registry] = None) -> None:
+     """Serializa con compresión zlib."""
+     reg = _validate_registry(registry)
++    hmac_key = _validate_hmac_key(hmac_key)
++    _validate_limit(max_depth, MAX_DEPTH, 'max_depth')
++    if not callable(getattr(file, 'write', None)):
++        raise TypeError("file debe tener un método write() invocable")
++    if type(level) is not int or not (-1 <= level <= 9):
++        raise ValueError("level debe ser un int entre -1 y 9")
+     raw = dumps(
+         obj,
+         with_crc=with_crc,
+@@ -2699,6 +2784,8 @@
+     hmac_key = _validate_hmac_key(hmac_key)
+     _validate_limit(max_depth, MAX_DEPTH, 'max_depth')
+     _validate_limit(max_hash_work, MAX_HASH_WORK, 'max_hash_work')
++    if not callable(getattr(file, 'read', None)):
++        raise TypeError("file debe tener un método read() invocable")
+     header = file.read(4)
+     if len(header) < 4:
+         raise MSCDecodeError(
+diff --git a/tests/test_fase2_juez.py b/tests/test_fase2_juez.py
+--- a/tests/test_fase2_juez.py
++++ b/tests/test_fase2_juez.py
+@@ -924,6 +924,6 @@
+             f"F2_06_exports_publicos_completos: getattr(mscs._core, {sym!r}) fallo"
+         )
+ 
+-    assert mscs.__version__ == "2.6.1", (
+-        "F2_06_exports_publicos_completos: mscs.__version__ debe ser '2.6.1'"
+-    )
++    assert mscs.__version__ == "2.7.0", (
++        "F2_06_exports_publicos_completos: mscs.__version__ debe ser '2.7.0'"
++    )
+diff --git a/tests/test_fase3_juez.py b/tests/test_fase3_juez.py
+new file mode 100644
+--- /dev/null
++++ b/tests/test_fase3_juez.py
+@@ -0,0 +1,574 @@
++from __future__ import annotations
++
++from collections import OrderedDict, defaultdict
++from datetime import datetime, time, timezone
++import gc
++import hashlib
++import io
++from pathlib import Path
++import re
++import struct
++import subprocess
++import sys
++import tracemalloc
++from typing import Any, NamedTuple
++import zoneinfo
++from zoneinfo import ZoneInfo
++
++import pytest
++
++ROOT = Path(__file__).resolve().parents[1]
++sys.path.insert(0, str(ROOT / "src"))
++import mscs  # noqa: E402
++
++try:
++    import numpy as np  # type: ignore[import-not-found]
++except ImportError:
++    np = None  # type: ignore[assignment]
++
++try:
++    import torch  # type: ignore[import-not-found]
++except ImportError:
++    torch = None  # type: ignore[assignment]
++
++
++# ---------------------------------------------------------------------------
++# Module-level helper types and utilities (public API only)
++# ---------------------------------------------------------------------------
++
++
++class _F301Point(NamedTuple):
++    x: int
++    y: int
++
++
++class _F301SubList(list):  # type: ignore[type-arg]
++    def __init__(self, items: Any = (), *, tag: str = "") -> None:
++        super().__init__(items)
++        self.tag = tag
++
++
++class _F301SubInt(int):
++    def __new__(cls, value: int = 0, *, tag: str = "") -> _F301SubInt:
++        obj = super().__new__(cls, value)
++        obj.tag = tag
++        return obj
++
++
++class _F301Custom:
++    def __init__(self, value: int = 0) -> None:
++        self.value = value
++
++    def __eq__(self, other: object) -> bool:
++        return isinstance(other, _F301Custom) and self.value == other.value
++
++
++class _MinimalSink:
++    """Sink minimalista con unico metodo de stream `write(bytes) -> int`."""
++
++    def __init__(self, *, capture: bool = False) -> None:
++        self.write_calls = 0
++        self.bytes_written = 0
++        self._hasher = hashlib.sha256()
++        self._capture = capture
++        self._chunks: list[bytes] = []
++
++    def write(self, data: bytes) -> int:
++        assert type(data) is bytes, (
++            f"F3_01_streaming_dump: sink.write() esperaba bytes exactos, recibio {type(data).__name__}"
++        )
++        self.write_calls += 1
++        self.bytes_written += len(data)
++        self._hasher.update(data)
++        if self._capture:
++            self._chunks.append(data)
++        return len(data)
++
++    def hexdigest(self) -> str:
++        return self._hasher.hexdigest()
++
++    def collected_bytes(self) -> bytes:
++        return b"".join(self._chunks)
++
++
++class _NonCallableWrite:
++    write = 123
++
++
++class _NonCallableRead:
++    read = 123
++
++
++def _assert_raises(
++    exc_type: type[BaseException] | tuple[type[BaseException], ...],
++    criterion: str,
++    fn: Any,
++    *args: Any,
++    **kwargs: Any,
++) -> BaseException:
++    try:
++        fn(*args, **kwargs)
++    except exc_type as exc:
++        return exc
++    expected_name = (
++        "|".join(t.__name__ for t in exc_type)
++        if isinstance(exc_type, tuple)
++        else exc_type.__name__
++    )
++    pytest.fail(f"{criterion}: se esperaba {expected_name} al invocar {fn}")
++
++
++def _write_hermetic_dst_tzif(tz_root: Path) -> None:
++    tz_dir = tz_root / "Test"
++    tz_dir.mkdir(parents=True, exist_ok=True)
++    hdr = b"TZif" + b"\x00" + b"\x00" * 15 + struct.pack(">6i", 0, 0, 0, 2, 2, 8)
++    times = struct.pack(">2i", 1741503600, 1762063200)
++    tidx = bytes([0, 1])
++    ttinfo = struct.pack(">iBB", -14400, 1, 0) + struct.pack(">iBB", -18000, 0, 4)
++    abbr = b"EDT\x00EST\x00"
++    (tz_dir / "DST").write_bytes(hdr + times + tidx + ttinfo + abbr)
++
++
++def _load_pyproject() -> dict[str, Any]:
++    raw = (ROOT / "pyproject.toml").read_text(encoding="utf-8")
++    try:
++        import tomllib  # type: ignore[import-not-found]
++    except ImportError:
++        try:
++            import tomli as tomllib  # type: ignore[import-not-found,no-redef]
++        except ImportError:
++            tomllib = None  # type: ignore[assignment]
++    if tomllib is not None:
++        return tomllib.loads(raw)  # type: ignore[no-any-return]
++
++    # Minimal stdlib fallback only when running on Python <3.11 without tomli.
++    import ast
++
++    section = ""
++    project: dict[str, Any] = {}
++    sdist: dict[str, Any] = {}
++    for raw_line in raw.splitlines():
++        line = raw_line.strip()
++        if not line or line.startswith("#"):
++            continue
++        if line.startswith("[") and line.endswith("]"):
++            section = line[1:-1].strip()
++            continue
++        if "=" not in line:
++            continue
++        key, val = (part.strip() for part in line.split("=", 1))
++        if section == "project" and key == "version":
++            project[key] = ast.literal_eval(val)
++        elif section == "tool.hatch.build.targets.sdist" and key in ("include", "exclude"):
++            sdist[key] = ast.literal_eval(val)
++    return {
++        "project": project,
++        "tool": {"hatch": {"build": {"targets": {"sdist": sdist}}}},
++    }
++
++
++def _extract_yaml_job(yml_text: str, job_name: str) -> str:
++    jobs_match = re.search(r"^jobs:\s*$", yml_text, re.MULTILINE)
++    if not jobs_match:
++        return ""
++    after_jobs = yml_text[jobs_match.end():]
++    start_match = re.search(rf"^  {re.escape(job_name)}:\s*(?:#.*)?$", after_jobs, re.MULTILINE)
++    if not start_match:
++        return ""
++    body = after_jobs[start_match.start():]
++    next_job = re.search(r"^  [A-Za-z0-9_-]+:\s*(?:#.*)?$", body[1:], re.MULTILINE)
++    if next_job:
++        return body[: next_job.start() + 1]
++    return body
++
++
++# ---------------------------------------------------------------------------
++# F3_01: Streaming dump() con memoria acotada y validacion fail-fast
++# ---------------------------------------------------------------------------
++
++
++class TestF301StreamingDump:
++    @pytest.mark.parametrize(
++        ("mode_name", "dump_kwargs"),
++        [
++            ("plain", {}),
++            ("with_crc", {"with_crc": True}),
++            ("hmac_bytes", {"hmac_key": b"k" * 32}),
++            ("hmac_bytearray", {"hmac_key": bytearray(b"k" * 32)}),
++            ("hmac_memoryview", {"hmac_key": memoryview(b"k" * 32)}),
++        ],
++    )
++    def test_f3_01_streaming_dump_byte_parity_all_modes(
++        self,
++        tmp_path: Path,
++        mode_name: str,
++        dump_kwargs: dict[str, Any],
++    ) -> None:
++        reg = mscs.Registry()
++        for cls in (_F301Point, OrderedDict, defaultdict, _F301SubList, _F301SubInt, _F301Custom):
++            reg.register(cls)
++
++        _write_hermetic_dst_tzif(tmp_path)
++        prev_tzpath = list(zoneinfo.TZPATH)
++        zoneinfo.reset_tzpath([str(tmp_path)])
++        try:
++            cyc_list: list[Any] = [1, "a"]
++            cyc_list.append(cyc_list)
++
++            cyc_dict: dict[str, Any] = {"nested": [10, 20]}
++            cyc_dict["self"] = cyc_dict
++
++            sub_list = _F301SubList([7, 8], tag="SL")
++            sub_list.append(sub_list)
++
++            dd: defaultdict[str, list[int]] = defaultdict(list, {"x": [1, 2]})
++            od = OrderedDict([("z", 1), ("a", 2)])
++
++            payload: dict[str, Any] = {
++                "cyc_list": cyc_list,
++                "cyc_dict": cyc_dict,
++                "dt_utc": datetime(2025, 11, 2, 1, 30, tzinfo=timezone.utc, fold=0),
++                "dt_fold1": datetime(2025, 11, 2, 1, 30, fold=1),
++                "time_fold1": time(1, 30, fold=1),
++                "dt_zi0": datetime(2025, 11, 2, 1, 30, fold=0, tzinfo=ZoneInfo("Test/DST")),
++                "dt_zi1": datetime(2025, 11, 2, 1, 30, fold=1, tzinfo=ZoneInfo("Test/DST")),
++                "point": _F301Point(3, 4),
++                "ordered": od,
++                "default": dd,
++                "sub_list": sub_list,
++                "sub_int": _F301SubInt(99, tag="SI"),
++                "custom": _F301Custom(42),
++            }
++            if np is not None:
++                payload["ndarray"] = np.arange(12, dtype=np.float32).reshape(3, 4)
++            if torch is not None:
++                payload["tensor"] = torch.arange(12, dtype=torch.float32).reshape(3, 4)
++
++            expected = mscs.dumps(payload, registry=reg, **dump_kwargs)
++            sink = _MinimalSink(capture=True)
++            mscs.dump(payload, sink, registry=reg, **dump_kwargs)
++            streamed = sink.collected_bytes()
++
++            assert streamed == expected, (
++                f"F3_01_streaming_dump: paridad byte a byte rota en modo={mode_name}"
++            )
++            assert sink.hexdigest() == hashlib.sha256(expected).hexdigest(), (
++                f"F3_01_streaming_dump: digest sha256 difiere en modo={mode_name}"
++            )
++
++            load_kwargs: dict[str, Any] = {"registry": reg}
++            if "hmac_key" in dump_kwargs:
++                load_kwargs["hmac_key"] = dump_kwargs["hmac_key"]
++            restored = mscs.load(io.BytesIO(streamed), **load_kwargs)
++            assert restored["cyc_list"][2] is restored["cyc_list"], (
++                f"F3_01_streaming_dump: ciclo en lista perdido tras load() en modo={mode_name}"
++            )
++            assert restored["dt_zi1"].fold == 1 and isinstance(restored["dt_zi1"].tzinfo, ZoneInfo), (
++                f"F3_01_streaming_dump: ZoneInfo/fold=1 perdido tras load() en modo={mode_name}"
++            )
++            assert type(restored["sub_list"]) is _F301SubList and restored["sub_list"].tag == "SL", (
++                f"F3_01_streaming_dump: subclase registrada perdida en modo={mode_name}"
++            )
++        finally:
++            zoneinfo.reset_tzpath(prev_tzpath)
++
++    @pytest.mark.parametrize(
++        ("mode_name", "dump_kwargs"),
++        [
++            ("plain", {}),
++            ("with_crc", {"with_crc": True}),
++            ("hmac_key", {"hmac_key": b"k" * 32}),
++        ],
++    )
++    def test_f3_01_streaming_dump_peak_memory_under_4mib(
++        self,
++        mode_name: str,
++        dump_kwargs: dict[str, Any],
++    ) -> None:
++        payload = [bytes([i % 251]) * (256 * 1024) for i in range(64)]
++        blob = mscs.dumps(payload, **dump_kwargs)
++        expected_digest = hashlib.sha256(blob).hexdigest()
++        del blob
++        gc.collect()
++
++        sink = _MinimalSink(capture=False)
++        if tracemalloc.is_tracing():
++            tracemalloc.stop()
++        tracemalloc.start()
++        try:
++            mscs.dump(payload, sink, **dump_kwargs)
++            _, peak = tracemalloc.get_traced_memory()
++        finally:
++            tracemalloc.stop()
++
++        assert sink.write_calls > 1, (
++            f"F3_01_streaming_dump: modo={mode_name} esperaba > 1 chunk en 16 MiB, obtuvo {sink.write_calls}"
++        )
++        assert sink.hexdigest() == expected_digest, (
++            f"F3_01_streaming_dump: modo={mode_name} sha256 de streaming difiere de dumps()"
++        )
++        assert peak < 4 * 1024 * 1024, (
++            f"F3_01_streaming_dump: modo={mode_name} pico tracemalloc {peak} >= 4 MiB"
++        )
++
++    def test_f3_01_fail_fast_validation_zero_writes(self) -> None:
++        for fn in (mscs.dump, mscs.dump_compressed):
++            sink_crc_hmac = _MinimalSink()
++            _assert_raises(
++                (mscs.MSCEncodeError, ValueError),
++                "F3_01_streaming_dump",
++                fn,
++                [1, 2],
++                sink_crc_hmac,
++                with_crc=True,
++                hmac_key=b"k" * 32,
++            )
++            assert sink_crc_hmac.write_calls == 0, (
++                f"F3_01_streaming_dump: {fn.__name__} escribio antes de rechazar with_crc+hmac_key"
++            )
++
++            for bad_depth in (True, -1):
++                sink_depth = _MinimalSink()
++                _assert_raises(
++                    ValueError,
++                    "F3_01_streaming_dump",
++                    fn,
++                    [1, 2],
++                    sink_depth,
++                    max_depth=bad_depth,
++                )
++                assert sink_depth.write_calls == 0, (
++                    f"F3_01_streaming_dump: {fn.__name__} escribio con max_depth={bad_depth!r}"
++                )
++
++            sink_hmac = _MinimalSink()
++            _assert_raises(
++                TypeError,
++                "F3_01_streaming_dump",
++                fn,
++                [1, 2],
++                sink_hmac,
++                hmac_key="bad",
++            )
++            assert sink_hmac.write_calls == 0, (
++                f"F3_01_streaming_dump: {fn.__name__} escribio con hmac_key invalido"
++            )
++
++            sink_reg = _MinimalSink()
++            _assert_raises(
++                TypeError,
++                "F3_01_streaming_dump",
++                fn,
++                [1, 2],
++                sink_reg,
++                registry="bad",
++            )
++            assert sink_reg.write_calls == 0, (
++                f"F3_01_streaming_dump: {fn.__name__} escribio con registry invalido"
++            )
++
++            for bad_sink in (object(), _NonCallableWrite()):
++                _assert_raises(
++                    TypeError,
++                    "F3_01_streaming_dump",
++                    fn,
++                    [1, 2],
++                    bad_sink,
++                )
++
++        for bad_level in (True, 10, -2):
++            sink_level = _MinimalSink()
++            _assert_raises(
++                ValueError,
++                "F3_01_streaming_dump",
++                mscs.dump_compressed,
++                [1, 2],
++                sink_level,
++                level=bad_level,
++            )
++            assert sink_level.write_calls == 0, (
++                f"F3_01_streaming_dump: dump_compressed escribio con level={bad_level!r}"
++            )
++
++        for load_fn in (mscs.load, mscs.load_compressed):
++            for bad_source in (object(), _NonCallableRead()):
++                _assert_raises(
++                    TypeError,
++                    "F3_01_streaming_dump",
++                    load_fn,
++                    bad_source,
++                )
++
++
++# ---------------------------------------------------------------------------
++# F3_02: Metadatos de release v2.7.0, sdist y documentacion
++# ---------------------------------------------------------------------------
++
++
++class TestF302ReleaseMetadataAndSdist:
++    def test_f3_02_version_matches_pyproject(self) -> None:
++        pyproject = _load_pyproject()
++        project_version = pyproject["project"]["version"]
++        assert mscs.__version__ == "2.7.0", (
++            f"F3_02_release_metadata_y_sdist: mscs.__version__={mscs.__version__!r}, esperado '2.7.0'"
++        )
++        assert project_version == "2.7.0", (
++            f"F3_02_release_metadata_y_sdist: pyproject version={project_version!r}, esperado '2.7.0'"
++        )
++
++    def test_f3_02_sdist_include_exclude_and_gitignore(self) -> None:
++        pyproject = _load_pyproject()
++        sdist = pyproject["tool"]["hatch"]["build"]["targets"]["sdist"]
++        include_list = list(sdist["include"])
++        exclude_list = list(sdist["exclude"])
++
++        expected_includes = (
++            "/src/mscs/",
++            "/tests/",
++            "/scripts/",
++            "/README.md",
++            "/CHANGELOG.md",
++            "/LICENSE",
++            "/pyproject.toml",
++            "/SECURITY.md",
++            "/.gitignore",
++        )
++        for item in expected_includes:
++            assert item in include_list, (
++                f"F3_02_release_metadata_y_sdist: falta ruta anclada {item!r} en sdist.include"
++            )
++        assert all(item.startswith("/") for item in include_list), (
++            f"F3_02_release_metadata_y_sdist: sdist.include contiene rutas sin anclar en raiz: {include_list!r}"
++        )
++
++        for excluded in ("/.forja/", "/_criba/", "RELEASING.md"):
++            assert excluded in exclude_list, (
++                f"F3_02_release_metadata_y_sdist: falta {excluded!r} en sdist.exclude"
++            )
++
++        gitignore_lines = [
++            line.strip()
++            for line in (ROOT / ".gitignore").read_text(encoding="utf-8").splitlines()
++        ]
++        assert "/.forja/" in gitignore_lines, (
++            "F3_02_release_metadata_y_sdist: .gitignore debe incluir '/.forja/'"
++        )
++
++    def test_f3_02_readme_and_changelog_updated(self) -> None:
++        readme = (ROOT / "README.md").read_text(encoding="utf-8")
++        changelog = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
++
++        assert "**2.7.0**" in readme, (
++            "F3_02_release_metadata_y_sdist: README.md debe contener '**2.7.0**'"
++        )
++        assert "Registry" in readme and "unregister" in readme, (
++            "F3_02_release_metadata_y_sdist: README.md debe documentar Registry y unregister"
++        )
++        assert "## [2.7.0]" in changelog, (
++            "F3_02_release_metadata_y_sdist: CHANGELOG.md debe contener '## [2.7.0]'"
++        )
++
++    def test_f3_02_check_release_script_passes_for_v270(self) -> None:
++        proc = subprocess.run(
++            [sys.executable, str(ROOT / "scripts" / "check_release.py"), "--tag", "v2.7.0"],
++            cwd=str(ROOT),
++            capture_output=True,
++            text=True,
++            check=False,
++        )
++        assert proc.returncode == 0, (
++            "F3_02_release_metadata_y_sdist: check_release.py --tag v2.7.0 fallo "
++            f"(rc={proc.returncode}, stdout={proc.stdout!r}, stderr={proc.stderr!r})"
++        )
++
++
++# ---------------------------------------------------------------------------
++# F3_03: Endurecimiento de workflows CI y Release
++# ---------------------------------------------------------------------------
++
++
++class TestF303WorkflowsHardening:
++    def test_f3_03_ci_quality_job_runs_ruff_and_mypy_strict(self) -> None:
++        ci_text = (ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
++        quality_block = _extract_yaml_job(ci_text, "quality")
++        assert quality_block, (
++            "F3_03_workflows_hardening: falta el job 'quality:' en .github/workflows/ci.yml"
++        )
++        assert re.search(
++            r"ruff\s+check\b[^\n]*\bsrc\b[^\n]*\btests\b[^\n]*\bscripts\b",
++            quality_block,
++        ), (
++            "F3_03_workflows_hardening: job 'quality:' debe ejecutar 'ruff check src tests scripts'"
++        )
++        assert re.search(
++            r"mypy\b[^\n]*(?:--strict[^\n]*\bsrc\b|\bsrc\b[^\n]*--strict)",
++            quality_block,
++        ), (
++            "F3_03_workflows_hardening: job 'quality:' debe ejecutar 'mypy --strict' sobre src"
++        )
++
++    def test_f3_03_ci_tests_and_optional_enforce_pytest_w_error(self) -> None:
++        ci_text = (ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
++        tests_block = _extract_yaml_job(ci_text, "tests")
++        optional_block = _extract_yaml_job(ci_text, "optional")
++
++        assert tests_block and re.search(r"pytest\b[^\n]*-W\s*error\b", tests_block), (
++            "F3_03_workflows_hardening: job 'tests:' debe ejecutar 'pytest -W error'"
++        )
++        assert optional_block and re.search(r"pytest\b[^\n]*-W\s*error\b", optional_block), (
++            "F3_03_workflows_hardening: job 'optional:' debe ejecutar 'pytest -W error'"
++        )
++
++    def test_f3_03_ci_optional_installs_no_deps_and_validates_specs(self) -> None:
++        ci_text = (ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
++        optional_block = _extract_yaml_job(ci_text, "optional")
++        assert optional_block, (
++            "F3_03_workflows_hardening: falta el job 'optional:' en .github/workflows/ci.yml"
++        )
++
++        numpy_match = re.search(r"pip\s+install\b[^\n]*\$NUMPY_SPEC", optional_block)
++        torch_match = re.search(r"pip\s+install\b[^\n]*\$TORCH_SPEC", optional_block)
++        assert numpy_match and torch_match, (
++            "F3_03_workflows_hardening: job 'optional:' debe instalar $NUMPY_SPEC y $TORCH_SPEC"
++        )
++
++        editable_no_deps = re.search(
++            r"pip\s+install\b[^\n]*(?:--no-deps[^\n]*-e\s+[\"']?\.[\"']?(?:\s|$)|-e\s+[\"']?\.[\"']?[^\n]*--no-deps)",
++            optional_block,
++        )
++        assert editable_no_deps is not None, (
++            "F3_03_workflows_hardening: job 'optional:' debe instalar editable '.' con --no-deps"
++        )
++        assert editable_no_deps.start() > max(numpy_match.end(), torch_match.end()), (
++            "F3_03_workflows_hardening: instalacion editable '--no-deps' debe ir tras $NUMPY_SPEC/$TORCH_SPEC"
++        )
++
++        has_runtime_spec_assert = (
++            optional_block.count("NUMPY_SPEC") >= 2
++            and optional_block.count("TORCH_SPEC") >= 2
++            and re.search(r"\bassert\b", optional_block) is not None
++            and "numpy" in optional_block
++            and "torch" in optional_block
++        )
++        assert has_runtime_spec_assert, (
++            "F3_03_workflows_hardening: job 'optional:' debe validar en runtime NUMPY_SPEC y TORCH_SPEC con assert"
++        )
++
++    def test_f3_03_release_workflow_attestations_and_clobber(self) -> None:
++        release_text = (ROOT / ".github" / "workflows" / "release.yml").read_text(encoding="utf-8")
++
++        pypi_match = re.search(r"uses:\s*pypa/gh-action-pypi-publish\b", release_text)
++        assert pypi_match is not None, (
++            "F3_03_workflows_hardening: falta pypa/gh-action-pypi-publish en release.yml"
++        )
++        after_pypi = release_text[pypi_match.start():]
++        next_step = re.search(r"^\s*-\s+(?:name|uses|run):|\n\s{2}[A-Za-z0-9_-]+:", after_pypi[1:], re.MULTILINE)
++        pypi_step = after_pypi[: next_step.start() + 1] if next_step else after_pypi
++        assert re.search(r"^\s*attestations:\s*true\b", pypi_step, re.MULTILINE), (
++            "F3_03_workflows_hardening: pypa/gh-action-pypi-publish debe activar 'attestations: true'"
++        )
++
++        upload_match = re.search(r"gh\s+release\s+upload\b[^\n]*(?:\\\n[^\n]*)*", release_text)
++        assert upload_match is not None and "--clobber" in upload_match.group(0), (
++            "F3_03_workflows_hardening: 'gh release upload' debe incluir '--clobber'"
++        )
+diff --git a/tests/test_fase3_probador.py b/tests/test_fase3_probador.py
+new file mode 100644
+--- /dev/null
++++ b/tests/test_fase3_probador.py
+@@ -0,0 +1,760 @@
++"""Adversarial and Hypothesis property tests for MSCS Phase 3."""
++
++from __future__ import annotations
++
++import ast
++from collections import OrderedDict, deque
++from datetime import datetime, timezone
++from decimal import Decimal
++import errno
++import hashlib
++import importlib
++import importlib.util
++import io
++import math
++import os
++from pathlib import Path
++import re
++import subprocess
++import sys
++from typing import Any
++from uuid import UUID
++
++from hypothesis import HealthCheck, given, settings
++from hypothesis import strategies as st
++import pytest
++
++ROOT = Path(__file__).resolve().parents[1]
++SRC_DIR = str(ROOT / "src")
++if SRC_DIR not in sys.path:
++    sys.path.insert(0, SRC_DIR)
++
++mscs = importlib.import_module("mscs")
++
++try:
++    np = importlib.import_module("numpy")
++except ImportError:
++    np = None
++
++try:
++    torch = importlib.import_module("torch")
++except ImportError:
++    torch = None
++
++_CHUNK_BOUNDARY = 65536
++_TEST_HMAC_KEY = b"phase3-adversarial-hmac-key-32b!"
++_TEST_HMAC_ALT = b"phase3-different-hmac-key-32byte"
++
++
++class _PureBinarySink:
++    """Minimal binary writer exposing only `write(data: bytes) -> int`."""
++
++    def __init__(self, out_chunks: list[bytes]) -> None:
++        self._out_chunks = out_chunks
++
++    def write(self, data: bytes) -> int:
++        assert type(data) is bytes, (
++            f"sink.write() esperaba bytes exactos, recibio {type(data).__name__}"
++        )
++        self._out_chunks.append(data)
++        return len(data)
++
++
++class _FailingBinarySink:
++    """Binary writer that raises OSError after a configured call or byte count."""
++
++    def __init__(
++        self,
++        *,
++        fail_after_calls: int | None = None,
++        fail_after_bytes: int | None = None,
++        exc: OSError | None = None,
++    ) -> None:
++        self.calls = 0
++        self.bytes_written = 0
++        self._fail_after_calls = fail_after_calls
++        self._fail_after_bytes = fail_after_bytes
++        self._exc = exc or OSError(errno.EIO, "simulated disk write failure")
++
++    def write(self, data: bytes) -> int:
++        assert type(data) is bytes, (
++            f"sink.write() esperaba bytes exactos, recibio {type(data).__name__}"
++        )
++        self.calls += 1
++        if self._fail_after_calls is not None and self.calls >= self._fail_after_calls:
++            raise self._exc
++        if (
++            self._fail_after_bytes is not None
++            and self.bytes_written + len(data) >= self._fail_after_bytes
++        ):
++            raise self._exc
++        self.bytes_written += len(data)
++        return len(data)
++
++
++class _SpyBinaryReader:
++    """Binary reader that records read calls to prove fail-fast validation."""
++
++    def __init__(self, payload: bytes = b"") -> None:
++        self._stream = io.BytesIO(payload)
++        self.read_calls = 0
++
++    def read(self, size: int = -1) -> bytes:
++        self.read_calls += 1
++        return self._stream.read(size)
++
++
++class _RegisteredRecord:
++    """Registered custom class used to verify registry isolation across errors."""
++
++    def __init__(self, label: str = "", count: int = 0) -> None:
++        self.label = label
++        self.count = count
++
++    def __eq__(self, other: object) -> bool:
++        return (
++            isinstance(other, _RegisteredRecord)
++            and self.label == other.label
++            and self.count == other.count
++        )
++
++
++def _flip_bit(blob: bytes, index: int, bit_mask: int = 0x01) -> bytes:
++    buf = bytearray(blob)
++    buf[index] ^= bit_mask
++    return bytes(buf)
++
++
++def _assert_structurally_equal(actual: Any, expected: Any) -> None:
++    assert type(actual) is type(expected), (
++        f"Tipo distinto tras roundtrip: {type(actual)!r} vs {type(expected)!r}"
++    )
++    if isinstance(expected, float):
++        if math.isnan(expected):
++            assert math.isnan(actual)
++        else:
++            assert actual == expected
++            assert math.copysign(1.0, actual) == math.copysign(1.0, expected)
++        return
++    if isinstance(expected, datetime):
++        assert actual == expected
++        assert actual.fold == expected.fold
++        assert actual.tzinfo == expected.tzinfo
++        return
++    if isinstance(expected, deque):
++        assert actual.maxlen == expected.maxlen
++        assert len(actual) == len(expected)
++        for item_a, item_e in zip(actual, expected):
++            _assert_structurally_equal(item_a, item_e)
++        return
++    if isinstance(expected, OrderedDict):
++        assert len(actual) == len(expected)
++        for (ka, va), (ke, ve) in zip(actual.items(), expected.items()):
++            _assert_structurally_equal(ka, ke)
++            _assert_structurally_equal(va, ve)
++        return
++    if isinstance(expected, dict):
++        assert len(actual) == len(expected)
++        for key, val in expected.items():
++            assert key in actual
++            _assert_structurally_equal(actual[key], val)
++        return
++    if isinstance(expected, (list, tuple)):
++        assert len(actual) == len(expected)
++        for item_a, item_e in zip(actual, expected):
++            _assert_structurally_equal(item_a, item_e)
++        return
++    if isinstance(expected, (set, frozenset)):
++        assert actual == expected
++        assert len(actual) == len(expected)
++        return
++    assert actual == expected
++
++
++def _build_nested_graph_strategy() -> st.SearchStrategy[Any]:
++    hashable_leaves = st.one_of(
++        st.none(),
++        st.booleans(),
++        st.integers(min_value=-(10**24), max_value=10**24),
++        st.floats(allow_nan=False, allow_infinity=True),
++        st.text(max_size=32),
++        st.binary(max_size=48),
++        st.uuids(),
++        st.builds(
++            lambda parts: Path(*parts),
++            st.lists(
++                st.from_regex(r"[a-zA-Z0-9_-]{1,6}", fullmatch=True),
++                min_size=1,
++                max_size=3,
++            ),
++        ),
++        st.builds(
++            lambda dt, fold: dt.replace(fold=fold),
++            st.datetimes(
++                min_value=datetime(1970, 1, 1),
++                max_value=datetime(2100, 1, 1),
++                timezones=st.one_of(st.none(), st.just(timezone.utc)),
++            ),
++            st.sampled_from([0, 1]),
++        ),
++    )
++
++    leaves = st.one_of(
++        hashable_leaves,
++        st.floats(allow_nan=True, allow_infinity=True),
++        st.sets(hashable_leaves, max_size=5),
++        st.frozensets(hashable_leaves, max_size=5),
++    )
++
++    def _extend(children: st.SearchStrategy[Any]) -> st.SearchStrategy[Any]:
++        return st.one_of(
++            st.lists(children, max_size=5),
++            st.lists(children, max_size=5).map(tuple),
++            st.builds(
++                lambda items, maxlen: deque(items, maxlen=maxlen),
++                st.lists(children, max_size=5),
++                st.one_of(st.none(), st.integers(min_value=0, max_value=8)),
++            ),
++            st.dictionaries(st.text(max_size=16), children, max_size=5),
++            st.builds(
++                OrderedDict,
++                st.lists(st.tuples(hashable_leaves, children), max_size=5),
++            ),
++        )
++
++    return st.recursive(leaves, _extend, max_leaves=25)
++
++
++_NESTED_GRAPHS = _build_nested_graph_strategy()
++
++
++def _load_pyproject() -> dict[str, Any]:
++    raw = (ROOT / "pyproject.toml").read_text(encoding="utf-8")
++    try:
++        tomllib = importlib.import_module("tomllib")
++    except ImportError:
++        tomllib = None
++    if tomllib is not None:
++        parsed: dict[str, Any] = tomllib.loads(raw)
++        return parsed
++
++    section = ""
++    project: dict[str, Any] = {}
++    sdist: dict[str, Any] = {}
++    for raw_line in raw.splitlines():
++        line = raw_line.strip()
++        if not line or line.startswith("#"):
++            continue
++        if line.startswith("[") and line.endswith("]"):
++            section = line[1:-1].strip()
++            continue
++        if "=" not in line:
++            continue
++        key, val = (part.strip() for part in line.split("=", 1))
++        if section == "project" and key == "version":
++            project[key] = ast.literal_eval(val)
++        elif section == "tool.hatch.build.targets.sdist" and key in ("include", "exclude"):
++            sdist[key] = ast.literal_eval(val)
++    return {
++        "project": project,
++        "tool": {"hatch": {"build": {"targets": {"sdist": sdist}}}},
++    }
++
++
++def _gitignore_pattern_to_regex(pattern: str) -> re.Pattern[str]:
++    anchored = pattern.startswith("/")
++    dir_only = pattern.endswith("/")
++    body = pattern.strip("/")
++    if not body:
++        return re.compile(r"^$")
++    escaped = re.escape(body).replace(r"\*", "[^/]*").replace(r"\?", "[^/]")
++    if anchored:
++        prefix = "^"
++    else:
++        prefix = r"^(?:.*/)?" if "/" not in body else "^"
++    suffix = "(?:/.*)?$" if dir_only else "(?:/.*)?$"
++    return re.compile(prefix + escaped + suffix)
++
++
++def _matches_any(rel_posix_path: str, patterns: list[str]) -> bool:
++    return any(_gitignore_pattern_to_regex(pat).match(rel_posix_path) for pat in patterns)
++
++
++def _is_sdist_selected(
++    rel_posix_path: str,
++    include_patterns: list[str],
++    exclude_patterns: list[str],
++) -> bool:
++    if include_patterns and not _matches_any(rel_posix_path, include_patterns):
++        return False
++    return not _matches_any(rel_posix_path, exclude_patterns)
++
++
++# ---------------------------------------------------------------------------
++# 1. Exact chunk boundaries (65536), _PureBinarySink, mixed multi-MiB, bitflips
++# ---------------------------------------------------------------------------
++
++
++class TestChunkBoundaryStreamingAndCorruption:
++    @pytest.mark.parametrize("container_type", [bytes, bytearray])
++    @pytest.mark.parametrize(
++        ("mode_name", "dump_kwargs", "load_kwargs"),
++        [
++            ("plain", {}, {}),
++            ("crc", {"with_crc": True}, {}),
++            ("hmac", {"hmac_key": _TEST_HMAC_KEY}, {"hmac_key": _TEST_HMAC_KEY}),
++        ],
++    )
++    def test_exact_chunk_threshold_range_bytes_and_bytearray(
++        self,
++        container_type: type[bytes] | type[bytearray],
++        mode_name: str,
++        dump_kwargs: dict[str, Any],
++        load_kwargs: dict[str, Any],
++    ) -> None:
++        pattern = bytes((i * 31 + 7) & 0xFF for i in range(256))
++        for size in range(_CHUNK_BOUNDARY - 16, _CHUNK_BOUNDARY + 5):
++            raw = (pattern * ((size // len(pattern)) + 1))[:size]
++            payload = container_type(raw)
++
++            expected = mscs.dumps(payload, **dump_kwargs)
++            chunks: list[bytes] = []
++            sink = _PureBinarySink(chunks)
++            for forbidden in ("seek", "tell", "flush", "getvalue", "read"):
++                assert not hasattr(sink, forbidden)
++
++            mscs.dump(payload, sink, **dump_kwargs)
++            streamed = b"".join(chunks)
++
++            assert streamed == expected, f"Parity mismatch size={size} mode={mode_name}"
++            restored = mscs.load(io.BytesIO(streamed), **load_kwargs)
++            assert type(restored) is container_type
++            assert bytes(restored) == raw
++
++            # Verify 1-bit flip in payload and trailer fails closed when integrity is active.
++            if size in (65535, 65536, 65537) and mode_name != "plain":
++                expected_exc = (
++                    mscs.MSCDecodeError if mode_name == "crc" else mscs.MSCSecurityError
++                )
++                mid_corrupt = _flip_bit(streamed, len(streamed) // 2)
++                with pytest.raises(expected_exc):
++                    mscs.load(io.BytesIO(mid_corrupt), **load_kwargs)
++
++                trailer_corrupt = _flip_bit(streamed, len(streamed) - 1)
++                with pytest.raises(expected_exc):
++                    mscs.load(io.BytesIO(trailer_corrupt), **load_kwargs)
++
++                trailer_head_offset = len(streamed) - (4 if mode_name == "crc" else 32)
++                trailer_head_corrupt = _flip_bit(streamed, trailer_head_offset, 0x80)
++                with pytest.raises(expected_exc):
++                    mscs.load(io.BytesIO(trailer_head_corrupt), **load_kwargs)
++
++    @pytest.mark.parametrize(
++        ("mode_name", "dump_kwargs", "load_kwargs"),
++        [
++            ("plain", {}, {}),
++            ("crc", {"with_crc": True}, {}),
++            ("hmac", {"hmac_key": _TEST_HMAC_KEY}, {"hmac_key": _TEST_HMAC_KEY}),
++        ],
++    )
++    def test_total_wire_frame_hits_chunk_boundaries(
++        self,
++        mode_name: str,
++        dump_kwargs: dict[str, Any],
++        load_kwargs: dict[str, Any],
++    ) -> None:
++        # Calibrate bytes length so pre-trailer serialized frame crosses 65535/65536/65537.
++        probe = mscs.dumps(b"")
++        overhead = len(probe)
++        for target_frame_len in (_CHUNK_BOUNDARY - 1, _CHUNK_BOUNDARY, _CHUNK_BOUNDARY + 1):
++            body_len = target_frame_len - overhead - 4  # extra 4 bytes for uint32 length tag
++            payload = {"pad": [1, 2, 3], "blob": b"Z" * body_len}
++            expected = mscs.dumps(payload, **dump_kwargs)
++            chunks: list[bytes] = []
++            sink = _PureBinarySink(chunks)
++            mscs.dump(payload, sink, **dump_kwargs)
++            streamed = b"".join(chunks)
++
++            assert streamed == expected, f"Wire boundary mismatch mode={mode_name}"
++            restored = mscs.load(io.BytesIO(streamed), **load_kwargs)
++            assert restored == payload
++
++    @pytest.mark.parametrize(
++        ("mode_name", "dump_kwargs", "load_kwargs"),
++        [
++            ("plain", {}, {}),
++            ("crc", {"with_crc": True}, {}),
++            ("hmac", {"hmac_key": _TEST_HMAC_KEY}, {"hmac_key": _TEST_HMAC_KEY}),
++        ],
++    )
++    def test_mixed_scalars_and_multi_mib_blocks_parity_and_corruption(
++        self,
++        mode_name: str,
++        dump_kwargs: dict[str, Any],
++        load_kwargs: dict[str, Any],
++    ) -> None:
++        small_prefix = [i for i in range(400)]
++        small_suffix = {
++            "none": None,
++            "bool": True,
++            "int": -(2**90),
++            "float": -0.0,
++            "complex": complex(2.25, -7.5),
++            "str": "fase3-utf8-\u00f1-\u2603",
++            "decimal": Decimal("987654321.123456789"),
++            "uuid": UUID("12345678-1234-5678-1234-567812345678"),
++            "path": Path("checkpoints/epoch_01/weights.mscs"),
++            "dt_fold1": datetime(2025, 11, 2, 1, 30, fold=1, tzinfo=timezone.utc),
++            "deque": deque([10, 20, 30], maxlen=4),
++        }
++        payload: dict[str, Any] = {
++            "small_prefix": small_prefix,
++            "big_bytes": bytes((i % 251) for i in range(1_200_000)),
++            "mid_scalars": [f"item-{i}" for i in range(2500)],
++            "big_bytearray": bytearray((i % 199) for i in range(1_200_000)),
++            "edge_65536": b"\xab" * _CHUNK_BOUNDARY,
++            "small_suffix": small_suffix,
++        }
++        if np is not None:
++            payload["big_ndarray"] = np.arange(300_000, dtype=np.float32).reshape(600, 500)
++        if torch is not None:
++            payload["big_tensor_f32"] = torch.arange(300_000, dtype=torch.float32).reshape(600, 500)
++            bf16_bits = torch.arange(0, 512 * 512, dtype=torch.int32).to(torch.int16)
++            payload["tensor_bf16"] = bf16_bits.view(torch.bfloat16).reshape(512, 512)
++
++        expected = mscs.dumps(payload, **dump_kwargs)
++        chunks: list[bytes] = []
++        sink = _PureBinarySink(chunks)
++        mscs.dump(payload, sink, **dump_kwargs)
++        streamed = b"".join(chunks)
++
++        assert len(chunks) > 4
++        assert streamed == expected, f"Multi-MiB parity mismatch mode={mode_name}"
++        assert hashlib.sha256(streamed).hexdigest() == hashlib.sha256(expected).hexdigest()
++
++        restored = mscs.load(io.BytesIO(streamed), **load_kwargs)
++        assert restored["small_prefix"] == small_prefix
++        assert restored["big_bytes"] == payload["big_bytes"]
++        assert type(restored["big_bytearray"]) is bytearray
++        assert restored["big_bytearray"] == payload["big_bytearray"]
++        assert restored["edge_65536"] == payload["edge_65536"]
++        _assert_structurally_equal(restored["small_suffix"], small_suffix)
++
++        if np is not None:
++            assert np.array_equal(restored["big_ndarray"], payload["big_ndarray"])
++        if torch is not None:
++            assert torch.equal(restored["big_tensor_f32"], payload["big_tensor_f32"])
++            assert restored["tensor_bf16"].dtype == torch.bfloat16
++            assert torch.equal(
++                restored["tensor_bf16"].view(torch.int16),
++                payload["tensor_bf16"].view(torch.int16),
++            )
++
++        # Truncation by 1 byte must always fail closed.
++        with pytest.raises(mscs.MSCError):
++            mscs.load(io.BytesIO(streamed[:-1]), **load_kwargs)
++
++        if mode_name != "plain":
++            expected_exc = (
++                mscs.MSCDecodeError if mode_name == "crc" else mscs.MSCSecurityError
++            )
++            with pytest.raises(expected_exc):
++                mscs.load(io.BytesIO(_flip_bit(streamed, 1024)), **load_kwargs)
++            with pytest.raises(expected_exc):
++                mscs.load(io.BytesIO(_flip_bit(streamed, len(streamed) - 2)), **load_kwargs)
++
++
++# ---------------------------------------------------------------------------
++# 2. Hypothesis property tests: dump() == dumps() and roundtrip across 3 modes
++# ---------------------------------------------------------------------------
++
++
++class TestHypothesisStreamingParity:
++    @given(obj=_NESTED_GRAPHS)
++    @settings(
++        max_examples=40,
++        deadline=None,
++        suppress_health_check=[HealthCheck.too_slow],
++    )
++    def test_dump_matches_dumps_and_roundtrips_all_modes(self, obj: Any) -> None:
++        reg = mscs.Registry()
++        reg.register(OrderedDict)
++
++        modes: list[tuple[dict[str, Any], dict[str, Any]]] = [
++            ({}, {}),
++            ({"with_crc": True}, {}),
++            ({"hmac_key": _TEST_HMAC_KEY}, {"hmac_key": _TEST_HMAC_KEY}),
++        ]
++        for dump_kwargs, load_kwargs in modes:
++            expected = mscs.dumps(obj, registry=reg, **dump_kwargs)
++            chunks: list[bytes] = []
++            sink = _PureBinarySink(chunks)
++            mscs.dump(obj, sink, registry=reg, **dump_kwargs)
++            streamed = b"".join(chunks)
++
++            assert streamed == expected
++            restored = mscs.load(io.BytesIO(streamed), registry=reg, **load_kwargs)
++            _assert_structurally_equal(restored, obj)
++
++
++# ---------------------------------------------------------------------------
++# 3. I/O error resilience, <64 KiB error zero-writes, fail-fast validations
++# ---------------------------------------------------------------------------
++
++
++class TestIoResilienceAndFailFast:
++    @pytest.mark.parametrize(
++        "dump_kwargs",
++        [{}, {"with_crc": True}, {"hmac_key": _TEST_HMAC_KEY}],
++    )
++    @pytest.mark.parametrize(
++        "fail_spec",
++        [
++            {"fail_after_calls": 3},
++            {"fail_after_bytes": 130_000},
++        ],
++    )
++    def test_sink_oserror_mid_stream_preserves_registries_and_recovery(
++        self,
++        dump_kwargs: dict[str, Any],
++        fail_spec: dict[str, int],
++    ) -> None:
++        isolated_reg = mscs.Registry()
++        isolated_reg.register(_RegisteredRecord)
++
++        default_before = dict(mscs.list_registered())
++        isolated_before = isolated_reg.list_registered()
++
++        payload = {
++            "rec": _RegisteredRecord("checkpoint", 7),
++            "blocks": [bytes([i % 251]) * 70_000 for i in range(6)],
++        }
++        failing_exc = BrokenPipeError(errno.EPIPE, "broken sink mid-stream")
++        failing_sink = _FailingBinarySink(**fail_spec, exc=failing_exc)
++
++        with pytest.raises(BrokenPipeError, match="broken sink mid-stream") as exc_info:
++            mscs.dump(payload, failing_sink, registry=isolated_reg, **dump_kwargs)
++        assert exc_info.value is failing_exc
++
++        assert mscs.list_registered() == default_before
++        assert isolated_reg.list_registered() == isolated_before
++
++        # Subsequent dump/dumps remain clean and deterministic.
++        clean_expected = mscs.dumps(payload, registry=isolated_reg, **dump_kwargs)
++        clean_chunks: list[bytes] = []
++        mscs.dump(
++            payload,
++            _PureBinarySink(clean_chunks),
++            registry=isolated_reg,
++            **dump_kwargs,
++        )
++        assert b"".join(clean_chunks) == clean_expected
++
++        load_kwargs: dict[str, Any] = {"registry": isolated_reg}
++        if "hmac_key" in dump_kwargs:
++            load_kwargs["hmac_key"] = dump_kwargs["hmac_key"]
++        assert mscs.load(io.BytesIO(clean_expected), **load_kwargs) == payload
++
++    @pytest.mark.parametrize(
++        "dump_kwargs",
++        [{}, {"with_crc": True}, {"hmac_key": _TEST_HMAC_KEY}],
++    )
++    def test_encode_error_under_64kib_leaves_zero_writes(
++        self,
++        dump_kwargs: dict[str, Any],
++    ) -> None:
++        # Unserializable object within buffered first < 64 KiB.
++        for bad_obj in (
++            object(),
++            {"prefix": b"A" * 1024, "bad": object()},
++            {"prefix": b"B" * 2048, "gen": (i for i in range(3))},
++        ):
++            chunks: list[bytes] = []
++            sink = _PureBinarySink(chunks)
++            with pytest.raises(mscs.MSCEncodeError):
++                mscs.dump(bad_obj, sink, **dump_kwargs)
++            assert chunks == []
++
++        # Depth exceeded within first < 64 KiB.
++        deep_obj: Any = 1
++        for _ in range(5):
++            deep_obj = [deep_obj]
++        chunks_depth: list[bytes] = []
++        with pytest.raises(mscs.MSCEncodeError):
++            mscs.dump(deep_obj, _PureBinarySink(chunks_depth), max_depth=3, **dump_kwargs)
++        assert chunks_depth == []
++
++    def test_fail_fast_file_none_and_invalid_scalar_knobs(self) -> None:
++        bad_target: Any = None
++        for fn in (mscs.dump, mscs.dump_compressed):
++            with pytest.raises(TypeError):
++                fn([1, 2, 3], bad_target)
++
++        for load_fn in (mscs.load, mscs.load_compressed):
++            with pytest.raises(TypeError):
++                load_fn(bad_target)
++
++        for bad_level in (1.5, "6", None, False):
++            chunks: list[bytes] = []
++            with pytest.raises(ValueError):
++                mscs.dump_compressed([1, 2, 3], _PureBinarySink(chunks), level=bad_level)
++            assert chunks == []
++
++        valid_blob = mscs.dumps({"k": "v"})
++        comp_buf = io.BytesIO()
++        mscs.dump_compressed({"k": "v"}, comp_buf)
++        valid_comp = comp_buf.getvalue()
++
++        for fn_load, raw_data in ((mscs.load, valid_blob), (mscs.load_compressed, valid_comp)):
++            spy_size = _SpyBinaryReader(raw_data)
++            with pytest.raises(ValueError):
++                fn_load(spy_size, max_size=True)
++            assert spy_size.read_calls == 0
++
++            spy_hash = _SpyBinaryReader(raw_data)
++            with pytest.raises(ValueError):
++                fn_load(spy_hash, max_hash_work=False)
++            assert spy_hash.read_calls == 0
++
++        with pytest.raises(ValueError):
++            mscs.loads(valid_blob, max_size=True)
++        with pytest.raises(ValueError):
++            mscs.loads(valid_blob, max_hash_work=False)
++
++
++# ---------------------------------------------------------------------------
++# 4. sdist exclusion and inclusion rules (pyproject.toml + real repo paths)
++# ---------------------------------------------------------------------------
++
++
++class TestSdistExclusionRules:
++    def test_sdist_rules_synthetic_and_real_repo_paths(self) -> None:
++        pyproject = _load_pyproject()
++        sdist = pyproject["tool"]["hatch"]["build"]["targets"]["sdist"]
++        include_patterns: list[str] = list(sdist["include"])
++        exclude_patterns: list[str] = list(sdist["exclude"])
++
++        synthetic_excluded = [
++            ".forja/base/tests/test_x.py",
++            ".forja/ciclos/c/obj/tests/test_y.py",
++            ".forja/reportes/probador-1.json",
++            "_criba/foo.py",
++            "_criba/tests/test_x.py",
++            "RELEASING.md",
++            "docs/RELEASING.md",
++            ".benchmarks/x.py",
++            ".claude/settings.json",
++            ".codex/config.toml",
++            ".agents/state.json",
++            ".cache/audit-env/lib.py",
++            "untracked_notes.txt",
++        ]
++        synthetic_included = [
++            "src/mscs/_core.py",
++            "src/mscs/__init__.py",
++            "src/mscs/py.typed",
++            "tests/test_mscs.py",
++            "tests/test_fase3_probador.py",
++            "scripts/check_release.py",
++            "scripts/smoke_installed.py",
++            "README.md",
++            "CHANGELOG.md",
++            "LICENSE",
++            "pyproject.toml",
++            "SECURITY.md",
++            ".gitignore",
++        ]
++
++        for path in synthetic_excluded:
++            assert not _is_sdist_selected(path, include_patterns, exclude_patterns), (
++                f"Ruta sintetica deberia quedar excluida del sdist: {path}"
++            )
++        for path in synthetic_included:
++            assert _is_sdist_selected(path, include_patterns, exclude_patterns), (
++                f"Ruta sintetica deberia quedar incluida en el sdist: {path}"
++            )
++
++        # Evaluate real files currently present in repository tree (excluding .git and
++        # deep virtualenv trees under .cache, while still testing top-level .cache entries).
++        real_files: list[str] = []
++        for dirpath, dirnames, filenames in os.walk(ROOT):
++            rel_dir = Path(dirpath).relative_to(ROOT).as_posix()
++            if rel_dir == ".cache":
++                for sub in dirnames:
++                    real_files.append(f".cache/{sub}/probe.py")
++                dirnames[:] = []
++            else:
++                dirnames[:] = [d for d in dirnames if d != ".git"]
++            for filename in filenames:
++                rel = (Path(dirpath) / filename).relative_to(ROOT).as_posix()
++                real_files.append(rel)
++
++        selected_real = {
++            rel
++            for rel in real_files
++            if _is_sdist_selected(rel, include_patterns, exclude_patterns)
++        }
++
++        forbidden_prefixes = (
++            ".forja/",
++            "_criba/",
++            ".claude/",
++            ".codex/",
++            ".agents/",
++            ".benchmarks/",
++            ".cache/",
++        )
++        for rel in selected_real:
++            assert not rel.startswith(forbidden_prefixes), (
++                f"Archivo real prohibido seleccionado para sdist: {rel}"
++            )
++            assert Path(rel).name != "RELEASING.md", (
++                f"RELEASING.md real seleccionado para sdist: {rel}"
++            )
++
++        for required in (
++            "src/mscs/_core.py",
++            "src/mscs/__init__.py",
++            "tests/test_mscs.py",
++            "scripts/check_release.py",
++            "README.md",
++            "CHANGELOG.md",
++            "pyproject.toml",
++            "LICENSE",
++            "SECURITY.md",
++            ".gitignore",
++        ):
++            assert required in selected_real, f"Falta archivo requerido en sdist: {required}"
++
++        # Cross-check with pathspec when installed natively in the active environment.
++        if importlib.util.find_spec("pathspec") is not None:
++            pathspec_mod = importlib.import_module("pathspec")
++            inc_spec = pathspec_mod.GitIgnoreSpec.from_lines(include_patterns)
++            exc_spec = pathspec_mod.GitIgnoreSpec.from_lines(exclude_patterns)
++            for path in synthetic_excluded:
++                assert not (inc_spec.match_file(path) and not exc_spec.match_file(path))
++            for path in synthetic_included:
++                assert inc_spec.match_file(path) and not exc_spec.match_file(path)
++
++        # Cross-check with local offline hatchling/pathspec tooling when running on matching CPython.
++        audit_tools = ROOT / ".cache" / "audit-tools"
++        if audit_tools.is_dir() and sys.version_info[:2] == (3, 13):
++            env = dict(os.environ)
++            env["PYTHONPATH"] = str(audit_tools)
++            code = (
++                "from hatchling.builders.sdist import SdistBuilder; "
++                "b = SdistBuilder('.'); "
++                "files = sorted(f.distribution_path.replace('\\\\', '/') for f in b.recurse_included_files()); "
++                "assert not any(p.startswith(('.forja/','_criba/','.claude/','.codex/','.agents/','.benchmarks/','.cache/')) for p in files); "
++                "assert not any(p.endswith('RELEASING.md') for p in files); "
++                "assert 'src/mscs/_core.py' in files and 'tests/test_mscs.py' in files and 'scripts/check_release.py' in files"
++            )
++            proc = subprocess.run(
++                [sys.executable, "-c", code],
++                cwd=str(ROOT),
++                env=env,
++                capture_output=True,
++                text=True,
++                check=False,
++            )
++            assert proc.returncode == 0, f"hatchling SdistBuilder check failed: {proc.stderr}"

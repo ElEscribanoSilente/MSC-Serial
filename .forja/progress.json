@@ -1,26 +1,52 @@
 {
   "allowed_paths": [
-    "CHANGELOG.md"
+    "src/mscs/_core.py",
+    "pyproject.toml",
+    ".gitignore",
+    ".github/workflows/ci.yml",
+    ".github/workflows/release.yml",
+    "scripts/smoke_installed.py",
+    "README.md",
+    "CHANGELOG.md",
+    "tests/test_fase2_juez.py",
+    "tests/test_fase3_*.py"
   ],
   "baseline": [],
-  "ciclo": "changelog-pre-fase3",
+  "ciclo": "fase-3-release-v270",
   "criteria": [],
   "decisions": [
-    "Prepending ## [2.7.0] above ## [2.6.1] preserves check_release.py --tag v2.6.1 before Fase 3 version bump",
-    "Pure CRLF line endings preserved in CHANGELOG.md"
+    "F3_01: dump() usa _StreamingEncodeWriter (chunk 65536 B, CRC32/HMAC al vuelo) y dumps() usa buf.getbuffer() zero-copy; validacion fail-fast de file.write/read y compression level",
+    "F3_02: sdist.include anclado en raiz (/) y exclusion de /.forja/ y /_criba/; bump coordinado v2.7.0 con re-legislacion de tests/test_fase2_juez.py:927-928",
+    "F3_03: CI con job quality (ruff + mypy --strict), pytest -W error, optional --no-deps con assert de runtime y release con attestations: true + gh release upload --clobber"
   ],
+  "en_vuelo": [],
   "evidencia": [
     ".forja/gates/comparacion.json",
     ".forja/alcance_verificacion.json",
     ".forja/oraculo.json",
-    ".forja/maestranza/changelog/banco_0.json",
-    ".forja/maestranza/cierre.json"
+    ".forja/negativo.json",
+    ".forja/reportes/revisor-1.json",
+    ".forja/maestranza/fase3/banco_0.json",
+    ".forja/maestranza/cierre.json",
+    ".forja/dist_v270/SHA256SUMS"
   ],
-  "last_updated_utc": "2026-11-30T16:15:31Z",
-  "next_step": "CHANGELOG.md actualizado y certificado; listo para iniciar Fase 3 (v2.7.0)",
+  "last_updated_utc": "2026-11-30T17:25:59Z",
+  "next_step": "Fase 3 (v2.7.0) completada y certificada; pendiente solo F3.5 Git si el usuario lo autoriza",
+  "oraculos_prometidos": [
+    "F3_01_dump_streaming_memoria_acotada_y_paridad_wire",
+    "F3_02_metadata_y_artefactos_v270_integros",
+    "F3_03_ci_y_release_endurecidos"
+  ],
   "preexisting_changes": [],
-  "risk": "R1",
+  "risk": "R2",
   "schema_version": 1,
-  "task": "Actualizar CHANGELOG.md con los cambios certificados de Fase 1 y Fase 2 previo a Fase 3 (v2.7.0)",
+  "sellos": [
+    {
+      "archivo": ".forja/PRERREGISTRO.md",
+      "sha256": "1c446844a949152723990f2435156a4fcd4fe65addafbc2658d65346fc5e350e",
+      "utc": "2026-11-30T16:43:11Z"
+    }
+  ],
+  "task": "Fase 3: Streaming dump() con CRC/HMAC al vuelo, endurecimiento CI/CD y empaquetado, y lanzamiento coordinado v2.7.0",
   "veredicto": "COMPLETA"
 }

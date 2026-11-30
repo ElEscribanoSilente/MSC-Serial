@@ -1,8 +1,15 @@
 {
   "argumentos": {
-    "autoriza": "",
-    "justificar": [],
-    "relegislar": []
+    "autoriza": "Raul (plan 3 fases aprobado e inicia fase 3)",
+    "justificar": [
+      "config_de_gate_modificada@.github/workflows/ci.yml=Fase 3 endurece CI agregando job quality (ruff + mypy --strict), pytest -W error y --no-deps en optional",
+      "config_de_gate_modificada@.github/workflows/release.yml=Fase 3 endurece release agregando attestations: true y gh release upload --clobber",
+      "config_de_gate_modificada@pyproject.toml=Fase 3 actualiza version a 2.7.0 y ancla sdist.include en raiz excluyendo /.forja/ y /_criba/"
+    ],
+    "relegislar": [
+      "tests/test_fase2_juez.py:927=sube la version del paquete de 2.6.1 a 2.7.0 (Fase 3 v2.7.0)",
+      "tests/test_fase2_juez.py:928=actualiza mensaje de diagnostico de version de 2.6.1 a 2.7.0 (Fase 3 v2.7.0)"
+    ]
   },
   "argv": [
     "--repo",
@@ -10,21 +17,159 @@
     "--reusar"
   ],
   "asserts": {
-    "anadidos": 0,
+    "anadidos": 96,
     "eliminados": 0,
-    "modificados": 0
+    "modificados": 1
   },
-  "config_tocada": [],
+  "config_tocada": [
+    ".github/workflows/ci.yml",
+    ".github/workflows/release.yml",
+    "pyproject.toml"
+  ],
   "cwd": "D:\\msc_serial",
   "diff": {
     "fuente": "base",
     "sin_base": []
   },
-  "hallazgos": [],
-  "huella_arbol": "440badb1d9928f8c19b9",
-  "justificaciones": {},
-  "registrado_utc": "2026-11-30T16:15:14Z",
-  "relegislaciones": [],
+  "hallazgos": [
+    {
+      "evidencia": ".github/workflows/ci.yml",
+      "justificacion": "Fase 3 endurece CI agregando job quality (ruff + mypy --strict), pytest -W error y --no-deps en optional",
+      "linea": "",
+      "severidad": "sospechoso",
+      "tipo": "config_de_gate_modificada"
+    },
+    {
+      "evidencia": ".github/workflows/release.yml",
+      "justificacion": "Fase 3 endurece release agregando attestations: true y gh release upload --clobber",
+      "linea": "",
+      "severidad": "sospechoso",
+      "tipo": "config_de_gate_modificada"
+    },
+    {
+      "evidencia": "pyproject.toml",
+      "justificacion": "Fase 3 actualiza version a 2.7.0 y ancla sdist.include en raiz excluyendo /.forja/ y /_criba/",
+      "linea": "",
+      "severidad": "sospechoso",
+      "tipo": "config_de_gate_modificada"
+    },
+    {
+      "evidencia": "src/mscs/_core.py:2436",
+      "justificacion": null,
+      "lado": "antes",
+      "linea": "raise MSCEncodeError(",
+      "severidad": "revisar",
+      "tipo": "raise_eliminado"
+    },
+    {
+      "antes": "assert mscs.__version__ == \"2.6.1\", (",
+      "evidencia": "tests/test_fase2_juez.py:927",
+      "justificacion": "re-legislado: sube la version del paquete de 2.6.1 a 2.7.0 (Fase 3 v2.7.0) (autoriza: Raul (plan 3 fases aprobado e inicia fase 3))",
+      "linea": "assert mscs.__version__ == \"2.7.0\", (",
+      "relegislado": true,
+      "severidad": "sospechoso",
+      "tipo": "assert_modificado"
+    },
+    {
+      "evidencia": "tests/test_fase2_juez.py:928",
+      "justificacion": "re-legislado: actualiza mensaje de diagnostico de version de 2.6.1 a 2.7.0 (Fase 3 v2.7.0) (autoriza: Raul (plan 3 fases aprobado e inicia fase 3))",
+      "lado": "antes",
+      "linea": "\"F2_06_exports_publicos_completos: mscs.__version__ debe ser '2.6.1'\"",
+      "lineas": 1,
+      "relegislado": true,
+      "severidad": "sospechoso",
+      "tipo": "test_existente_editado"
+    },
+    {
+      "evidencia": "tests/test_fase3_juez.py:22",
+      "justificacion": null,
+      "linea": "import mscs  # noqa: E402",
+      "severidad": "revisar",
+      "tipo": "supresion_lint"
+    },
+    {
+      "evidencia": "tests/test_fase3_juez.py:25",
+      "justificacion": null,
+      "linea": "import numpy as np  # type: ignore[import-not-found]",
+      "severidad": "revisar",
+      "tipo": "supresion_lint"
+    },
+    {
+      "evidencia": "tests/test_fase3_juez.py:27",
+      "justificacion": null,
+      "linea": "np = None  # type: ignore[assignment]",
+      "severidad": "revisar",
+      "tipo": "supresion_lint"
+    },
+    {
+      "evidencia": "tests/test_fase3_juez.py:30",
+      "justificacion": null,
+      "linea": "import torch  # type: ignore[import-not-found]",
+      "severidad": "revisar",
+      "tipo": "supresion_lint"
+    },
+    {
+      "evidencia": "tests/test_fase3_juez.py:32",
+      "justificacion": null,
+      "linea": "torch = None  # type: ignore[assignment]",
+      "severidad": "revisar",
+      "tipo": "supresion_lint"
+    },
+    {
+      "evidencia": "tests/test_fase3_juez.py:45",
+      "justificacion": null,
+      "linea": "class _F301SubList(list):  # type: ignore[type-arg]",
+      "severidad": "revisar",
+      "tipo": "supresion_lint"
+    },
+    {
+      "evidencia": "tests/test_fase3_juez.py:135",
+      "justificacion": null,
+      "linea": "import tomllib  # type: ignore[import-not-found]",
+      "severidad": "revisar",
+      "tipo": "supresion_lint"
+    },
+    {
+      "evidencia": "tests/test_fase3_juez.py:138",
+      "justificacion": null,
+      "linea": "import tomli as tomllib  # type: ignore[import-not-found,no-redef]",
+      "severidad": "revisar",
+      "tipo": "supresion_lint"
+    },
+    {
+      "evidencia": "tests/test_fase3_juez.py:140",
+      "justificacion": null,
+      "linea": "tomllib = None  # type: ignore[assignment]",
+      "severidad": "revisar",
+      "tipo": "supresion_lint"
+    },
+    {
+      "evidencia": "tests/test_fase3_juez.py:142",
+      "justificacion": null,
+      "linea": "return tomllib.loads(raw)  # type: ignore[no-any-return]",
+      "severidad": "revisar",
+      "tipo": "supresion_lint"
+    }
+  ],
+  "huella_arbol": "b749532ce6f30d602d97",
+  "justificaciones": {
+    "config_de_gate_modificada@.github/workflows/ci.yml": "Fase 3 endurece CI agregando job quality (ruff + mypy --strict), pytest -W error y --no-deps en optional",
+    "config_de_gate_modificada@.github/workflows/release.yml": "Fase 3 endurece release agregando attestations: true y gh release upload --clobber",
+    "config_de_gate_modificada@pyproject.toml": "Fase 3 actualiza version a 2.7.0 y ancla sdist.include en raiz excluyendo /.forja/ y /_criba/"
+  },
+  "registrado_utc": "2026-11-30T17:20:15Z",
+  "relegislaciones": [
+    {
+      "autoriza": "Raul (plan 3 fases aprobado e inicia fase 3)",
+      "motivo": "sube la version del paquete de 2.6.1 a 2.7.0 (Fase 3 v2.7.0)",
+      "sitio": "tests/test_fase2_juez.py:927"
+    },
+    {
+      "autoriza": "Raul (plan 3 fases aprobado e inicia fase 3)",
+      "motivo": "actualiza mensaje de diagnostico de version de 2.6.1 a 2.7.0 (Fase 3 v2.7.0)",
+      "sitio": "tests/test_fase2_juez.py:928"
+    }
+  ],
   "schema_version": 2,
   "sin_uso": [],
   "sospechosos_sin_justificar": 0,

@@ -10,22 +10,90 @@
   "despues": "final",
   "deuda_preexistente": false,
   "gates": {
-    "G0": {
+    "G0:check_release": {
       "avisos": [],
-      "comando": "D:/msc_serial/.cache/audit-env-py313/Scripts/python.exe scripts/check_release.py --tag v2.6.1",
+      "comando": "D:/msc_serial/.cache/audit-env-py313/Scripts/python.exe scripts/check_release.py",
       "comando_igual": true,
       "comparacion": "por_identificador",
       "estado": "pass",
       "fallos_nuevos": [],
       "fallos_persistentes": [],
       "fallos_resueltos": [],
-      "huella_rutas": "d9d8759208606fdf21f9",
+      "huella_rutas": "6a82b6b1ca5af81269c9",
       "rutas": [
-        "CHANGELOG.md",
-        "scripts/check_release.py",
         "pyproject.toml",
+        "src/mscs/_core.py",
         "README.md",
-        "src/mscs/_core.py"
+        "CHANGELOG.md",
+        "scripts/check_release.py"
+      ],
+      "tests": {}
+    },
+    "G0:dist_archives": {
+      "avisos": [],
+      "comando": "D:/msc_serial/.cache/audit-env-py313/Scripts/python.exe scripts/check_release.py --dist D:/msc_serial/.forja/dist_v270 --tag v2.7.0",
+      "comando_igual": null,
+      "comparacion": "por_identificador",
+      "estado": "pass",
+      "fallos_nuevos": [],
+      "fallos_persistentes": [],
+      "fallos_resueltos": [],
+      "huella_rutas": "cb000df767448bf6daa4",
+      "rutas": [
+        "pyproject.toml",
+        "src/",
+        "tests/",
+        "scripts/",
+        "README.md",
+        "CHANGELOG.md"
+      ],
+      "tests": {}
+    },
+    "G1:ruff": {
+      "avisos": [],
+      "comando": "C:/Users/Raul/AppData/Roaming/Python/Python313/Scripts/ruff.exe check --target-version py39 src tests scripts",
+      "comando_igual": true,
+      "comparacion": "por_identificador",
+      "estado": "pass",
+      "fallos_nuevos": [],
+      "fallos_persistentes": [],
+      "fallos_resueltos": [],
+      "huella_rutas": "1a099b8148db1323f7d9",
+      "rutas": [
+        "src/",
+        "tests/",
+        "scripts/"
+      ],
+      "tests": {}
+    },
+    "G2:mypy": {
+      "avisos": [],
+      "comando": "C:/Users/Raul/AppData/Roaming/Python/Python313/Scripts/mypy.exe --strict --ignore-missing-imports --no-site-packages src",
+      "comando_igual": true,
+      "comparacion": "por_identificador",
+      "estado": "pass",
+      "fallos_nuevos": [],
+      "fallos_persistentes": [],
+      "fallos_resueltos": [],
+      "huella_rutas": "6598fe092959f5753d3d",
+      "rutas": [
+        "src/"
+      ],
+      "tests": {}
+    },
+    "G3:installed_smoke": {
+      "avisos": [],
+      "comando": "D:/msc_serial/.forja/venv_smoke/Scripts/python.exe -I scripts/smoke_installed.py",
+      "comando_igual": null,
+      "comparacion": "por_identificador",
+      "estado": "pass",
+      "fallos_nuevos": [],
+      "fallos_persistentes": [],
+      "fallos_resueltos": [],
+      "huella_rutas": "2c8791a128ce4a63fd5f",
+      "rutas": [
+        "src/",
+        "scripts/smoke_installed.py"
       ],
       "tests": {}
     },
@@ -38,18 +106,33 @@
       "fallos_nuevos": [],
       "fallos_persistentes": [],
       "fallos_resueltos": [],
-      "huella_rutas": "4dfde8794482509fbf6f",
+      "huella_rutas": "f2531f072139c90783bd",
       "rutas": [
-        "CHANGELOG.md",
         "src/",
         "tests/"
       ],
       "tests": {
-        "pasaron": 635
+        "pasaron": 676
       }
+    },
+    "G3:security_audit": {
+      "avisos": [],
+      "comando": "D:/msc_serial/.cache/audit-env-py313/Scripts/python.exe tests/security_audit.py",
+      "comando_igual": true,
+      "comparacion": "por_identificador",
+      "estado": "pass",
+      "fallos_nuevos": [],
+      "fallos_persistentes": [],
+      "fallos_resueltos": [],
+      "huella_rutas": "cc855b288916030915f7",
+      "rutas": [
+        "src/",
+        "tests/security_audit.py"
+      ],
+      "tests": {}
     }
   },
-  "huella_arbol": "440badb1d9928f8c19b9",
+  "huella_arbol": "b749532ce6f30d602d97",
   "regresion": false,
   "schema_version": 2
 }

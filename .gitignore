@@ -64,6 +64,8 @@ Desktop.ini
 /.agents/
 /_criba/
 /CLAUDE.md
+/.forja/
+/.benchmarks/
 
 # Maintainer-only release notes
 /RELEASING.md

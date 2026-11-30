@@ -1,13 +1,15 @@
 {
   "artefactos": {
-    "alcance_verificacion.json": "21c2bd9427fa812f9e5392fd2a6bbc682fdc36a957f7976a798116cdd6441d74",
-    "cambio.patch": "37fc2f64286c89129e8a45368248d7400da23bf193c87d04e74661034646e616",
-    "gates/comparacion.json": "eb458d0d2bcd7b44bf80dc69da5bd668dd6e1ff96c02545b4ec16f86bc061a5f",
-    "gates/final.json": "c33185939cedbb6233bc4a6d1dfdb46ff12018fe257d0efccca023a829fd0073",
-    "oraculo.json": "c5ab6f3784d405fab50466d3528b4f1447acfce94763f1149ee4225a7398c32f"
+    "alcance_verificacion.json": "ef6ac56562be6b060e5475dea796226705e0ec39f531981c730975930e206a9a",
+    "cambio.patch": "934b3a76301b8b82399b5dbf16c839e9ff9d2e655b03ae5aec59656faff9ea8b",
+    "congelado.json": "3093f63a1eb672635ad16c86c7bacdc510dfd1afaf9773d049585d39ef14473c",
+    "gates/comparacion.json": "2bf839e6d1c378ab630b5e05bf44e2f9f9f6368d0086141eaa2f62e30ed1c00a",
+    "gates/final.json": "1f9d4d70cb18b5ffe3403c68104dfe9ca2846a3b1bfa48d9da515d5bcc54cd3b",
+    "negativo.json": "b72e3b55da6ffeebc2cbd3a3ade1a46ec58b4763803e3ec25d6e5d89e6f64acc",
+    "oraculo.json": "919bba0cefb456e9c258669426f5e406ca7bcc7ab4019ade5f9a10f70eefca15"
   },
-  "cerrado_utc": "2026-11-30T16:16:16Z",
-  "ciclo": "changelog-pre-fase3",
+  "cerrado_utc": "2026-11-30T17:25:59Z",
+  "ciclo": "fase-3-release-v270",
   "definicion_de_hecho": [
     {
       "estado": "mecanico",
@@ -23,7 +25,19 @@
     },
     {
       "estado": "declaracion_del_director",
+      "item": "re-legislación de 2 sitio(s) de tests existentes autorizada por Raul (plan 3 fases aprobado e inicia fase 3)"
+    },
+    {
+      "estado": "mecanico",
+      "item": "fuerza del oráculo (G3.5)"
+    },
+    {
+      "estado": "declaracion_del_director",
       "item": "trampas al evaluador: no buscadas"
+    },
+    {
+      "estado": "mecanico",
+      "item": "G4 revisión contextual independiente sobre el árbol final"
     },
     {
       "estado": "declaracion_del_director",
@@ -43,12 +57,14 @@
     }
   ],
   "dispensas": [],
-  "huella_arbol": "440badb1d9928f8c19b9",
+  "huella_arbol": "b749532ce6f30d602d97",
   "motivos": [
-    "trampas al evaluador: no buscadas — cambio exclusivamente documental en CHANGELOG.md; sin codigo Python tocado"
+    "alcance enmendado (Raul (plan 3 fases aprobado e inicia fase 3)): ['tests/test_fase2_juez.py'] — Re-legislar asercion literal 2.6.1 -> 2.7.0 en tests/test_fase2_juez.py:927 por bump oficial v2.7.0 de Fase 3",
+    "tests re-legislados: tests/test_fase2_juez.py:927 — sube la version del paquete de 2.6.1 a 2.7.0 (Fase 3 v2.7.0); tests/test_fase2_juez.py:928 — actualiza mensaje de diagnostico de version de 2.6.1 a 2.7.0 (Fase 3 v2.7.0)",
+    "trampas al evaluador: no buscadas — skill contraste no instalada en legado-skills; integridad auditada con forja_oraculo.py y 3 pruebas negativas G3.5"
   ],
-  "revisiones": 0,
-  "riesgo": "R1",
+  "revisiones": 1,
+  "riesgo": "R2",
   "schema_version": 2,
   "veredicto": "COMPLETA",
   "veredicto_maximo": "COMPLETA"

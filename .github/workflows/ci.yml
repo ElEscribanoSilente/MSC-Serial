@@ -9,6 +9,21 @@ permissions:
   contents: read
 
 jobs:
+  quality:
+    name: Lint and strict types
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: "3.13"
+      - run: python -m pip install ruff mypy pytest hypothesis
+      - run: ruff check src tests scripts
+      - run: mypy --strict --ignore-missing-imports src
+
   tests:
     name: Base / ${{ matrix.os }} / Python ${{ matrix.python }}
     runs-on: ${{ matrix.os }}
@@ -26,7 +41,7 @@ jobs:
         with:
           python-version: ${{ matrix.python }}
       - run: python -m pip install -e ".[test]"
-      - run: python -m pytest -q
+      - run: python -m pytest -W error -q
       - run: python tests/security_audit.py
         env:
           PYTHONPATH: src
@@ -61,10 +76,12 @@ jobs:
           TORCH_SPEC: ${{ matrix.torch }}
         shell: bash
         run: |
-          python -m pip install "$NUMPY_SPEC"
+          python -m pip install "pytest>=7.0" "hypothesis>=6.0"
           python -m pip install "$TORCH_SPEC" --index-url https://download.pytorch.org/whl/cpu
-          python -m pip install -e ".[all,test]"
-      - run: python -m pytest -q
+          python -m pip install "$NUMPY_SPEC"
+          python -m pip install --no-deps -e .
+          python -c "import os, numpy, torch; exp_np = os.environ['NUMPY_SPEC']; assert exp_np == 'numpy' or 'numpy==' + numpy.__version__ == exp_np, numpy.__version__; exp_th = os.environ['TORCH_SPEC']; assert exp_th == 'torch' or torch.__version__.split('+')[0] == exp_th.split('==')[1], torch.__version__"
+      - run: python -m pytest -W error -q
       - run: python tests/security_audit.py
         env:
           PYTHONPATH: src

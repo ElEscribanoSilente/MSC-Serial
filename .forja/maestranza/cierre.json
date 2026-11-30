@@ -1,9 +1,9 @@
 {
-  "lote": "mscs-changelog",
-  "criterio_exito": "CHANGELOG.md actualizado con los cambios certificados de Fase 1 y Fase 2, finales CRLF puros, check_release.py --tag v2.6.1 en verde, ruff limpio y 635 tests pasando en el banco aislado de maestranza",
+  "lote": "mscs-fase3-v270",
+  "criterio_exito": "pieza mscs v2.7.0 certificada en verde ejecutada por el jefe con orden sellada sobre todo el repositorio, streaming dump(), sdist/CI endurecidos, check_release.py --tag v2.7.0 en verde, ruff limpio y 676 tests pasando sin warnings",
   "piezas": [
     {
-      "id": "mscs-changelog",
+      "id": "mscs-fase3-v270",
       "declarado": "CERTIFICADO",
       "maximo": "CERTIFICADO",
       "respaldado": true,
@@ -14,7 +14,7 @@
         {
           "marca": "✔",
           "id": "C1-orden",
-          "detalle": "válida y sellada (mscs-changelog)"
+          "detalle": "válida y sellada (mscs-fase3-v270)"
         },
         {
           "marca": "✔",
@@ -24,7 +24,7 @@
         {
           "marca": "✔",
           "id": "C3-banco_jefe",
-          "detalle": "verde en batería, hash 1a8b0419e1c661a4 (tras-copia)"
+          "detalle": "verde en batería, hash ffc2a37e6385f310 (tras-copia)"
         },
         {
           "marca": "⚠",
@@ -39,12 +39,17 @@
         {
           "marca": "⚠",
           "id": "C3-git",
-          "detalle": "85 archivo(s) sin commitear; la llave es hash_pieza"
+          "detalle": "40 archivo(s) sin commitear; la llave es hash_pieza"
         },
         {
           "marca": "✔",
           "id": "C4-arbol",
           "detalle": "el árbol real de hoy es el que corrió el banco del jefe"
+        },
+        {
+          "marca": "⚠",
+          "id": "C11-oraculo",
+          "detalle": "T2 verde a la primera: nadie de este lote miró los tests que la certifican; si no viene de forja con revisor o mutantes, escala a oraculo/tests"
         }
       ]
     }

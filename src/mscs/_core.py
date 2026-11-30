@@ -1,5 +1,5 @@
 """
-MSC Serial v2.6
+MSC Serial v2.7
 ===============
 Reemplazo personal y seguro de pickle.
 
@@ -10,7 +10,7 @@ Soporta: dict, list, tuple, set, frozenset, deque, str, int, float,
          referencias circulares.
 
 API compatible con pickle:
-  msc.dump(obj, file)
+  msc.dump(obj, file)         # streaming incremental (memoria acotada)
   msc.load(file)
   msc.dumps(obj) -> bytes
   msc.loads(data) -> obj
@@ -18,9 +18,13 @@ API compatible con pickle:
   msc.load_compressed(file)
 
 Extras:
+  msc.Registry()              # registro aislado por instancia
   msc.register(cls)           # registrar clase segura para deserialización
   msc.register_alias(old, c)  # alias para clases renombradas (backward compat)
   msc.register_module(mod)    # registrar todas las clases de un módulo
+  msc.unregister(cls)         # desregistrar clase del registro global
+  msc.clear_registry()        # limpiar registro global
+  msc.list_registered()       # listar clases registradas
   msc.inspect(data) -> dict   # metadata sin deserializar
   msc.benchmark(obj) -> dict  # medir rendimiento
   msc.copy(obj) -> obj        # deep copy via round-trip
@@ -228,7 +232,7 @@ try:
 except ImportError:
     _torch = None
 
-__version__ = "2.6.1"
+__version__ = "2.7.0"
 __all__ = [
     "__version__",
     "dump", "load", "dumps", "loads",
@@ -724,10 +728,10 @@ class _Encoder:
     __slots__ = ('buf', 'depth', 'refs', 'ref_counter', 'use_refs', '_pinned',
                  'max_depth', 'registry')
 
-    def __init__(self, buf: io.BytesIO, *, use_refs: bool = True,
+    def __init__(self, buf: _BinaryWriter, *, use_refs: bool = True,
                  max_depth: Optional[int] = None,
                  registry: Optional[Registry] = None) -> None:
-        self.buf = buf
+        self.buf: _BinaryWriter = buf
         self.depth = 0
         self.refs: Dict[int, int] = {}   # id(obj) -> ref_id
         self.ref_counter = 0
@@ -2412,6 +2416,78 @@ class _Decoder:
 
 # ──────────────────────── PUBLIC API ──────────────────────────────
 
+_STREAM_CHUNK_SIZE = 65536
+
+
+def _encode_flags(with_crc: bool, hmac_key: Optional[bytes]) -> int:
+    if with_crc and hmac_key is not None:
+        raise MSCEncodeError(
+            "with_crc y hmac_key son mutuamente exclusivos. "
+            "HMAC ya incluye protección de integridad."
+        )
+    flags = 0x00
+    if with_crc:
+        flags |= 0x01
+    if hmac_key is not None:
+        flags |= 0x02
+    return flags
+
+
+class _StreamingEncodeWriter:
+    """Escritor incremental con buffer acotado y cálculo al vuelo de CRC32/HMAC."""
+
+    __slots__ = ('_sink', '_with_crc', '_crc', '_mac', '_buf')
+
+    def __init__(
+        self,
+        sink: _BinaryWriter,
+        *,
+        with_crc: bool = False,
+        hmac_key: Optional[bytes] = None,
+    ) -> None:
+        self._sink = sink
+        self._with_crc = with_crc
+        self._crc = 0
+        self._mac: Optional[hmac.HMAC] = (
+            hmac.new(hmac_key, None, hashlib.sha256)
+            if hmac_key is not None
+            else None
+        )
+        self._buf = bytearray()
+
+    def _emit_bytes(self, data: bytes) -> None:
+        if type(data) is not bytes:
+            data = bytes(data)
+        if self._with_crc:
+            self._crc = zlib.crc32(data, self._crc) & 0xFFFFFFFF
+        elif self._mac is not None:
+            self._mac.update(data)
+        self._sink.write(data)
+
+    def write(self, data: bytes, /) -> int:
+        n = len(data)
+        if n >= _STREAM_CHUNK_SIZE:
+            if self._buf:
+                self._emit_bytes(bytes(self._buf))
+                self._buf.clear()
+            self._emit_bytes(data)
+            return n
+        self._buf.extend(data)
+        if len(self._buf) >= _STREAM_CHUNK_SIZE:
+            self._emit_bytes(bytes(self._buf))
+            self._buf.clear()
+        return n
+
+    def finalize(self) -> None:
+        if self._buf:
+            self._emit_bytes(bytes(self._buf))
+            self._buf.clear()
+        if self._with_crc:
+            self._sink.write(struct.pack('<I', self._crc))
+        elif self._mac is not None:
+            self._sink.write(self._mac.digest())
+
+
 def dumps(obj: Any, *, with_crc: bool = False,
           hmac_key: Optional[bytes] = None,
           max_depth: Optional[int] = None,
@@ -2432,29 +2508,23 @@ def dumps(obj: Any, *, with_crc: bool = False,
     reg = _validate_registry(registry)
     hmac_key = _validate_hmac_key(hmac_key)
     _validate_limit(max_depth, MAX_DEPTH, 'max_depth')
-    if with_crc and hmac_key is not None:
-        raise MSCEncodeError(
-            "with_crc y hmac_key son mutuamente exclusivos. "
-            "HMAC ya incluye protección de integridad."
-        )
+    flags = _encode_flags(with_crc, hmac_key)
     buf = io.BytesIO()
     buf.write(MAGIC + VERSION)
-    flags = 0x00
-    if with_crc:
-        flags |= 0x01
-    if hmac_key is not None:
-        flags |= 0x02
     buf.write(struct.pack('B', flags))
     enc = _Encoder(buf, max_depth=max_depth, registry=reg)
     enc.encode(obj)
-    data = buf.getvalue()
-    if with_crc:
-        crc = zlib.crc32(data) & 0xFFFFFFFF
-        data += struct.pack('<I', crc)
-    if hmac_key is not None:
-        mac = hmac.new(hmac_key, data, hashlib.sha256).digest()
-        data += mac
-    return data
+    trailer: Optional[bytes] = None
+    if with_crc or hmac_key is not None:
+        with buf.getbuffer() as view:
+            if with_crc:
+                crc = zlib.crc32(view) & 0xFFFFFFFF
+                trailer = struct.pack('<I', crc)
+            elif hmac_key is not None:
+                trailer = hmac.new(hmac_key, view, hashlib.sha256).digest()
+    if trailer is not None:
+        buf.write(trailer)
+    return buf.getvalue()
 
 
 def loads(data: bytes, *, strict: bool = True,
@@ -2613,12 +2683,19 @@ def dump(obj: Any, file: _BinaryWriter, *, with_crc: bool = False,
          hmac_key: Optional[bytes] = None,
          max_depth: Optional[int] = None,
          registry: Optional[Registry] = None) -> None:
-    """Serializa obj al archivo (modo binario)."""
+    """Serializa obj al archivo (modo binario) en streaming incremental."""
     reg = _validate_registry(registry)
     hmac_key = _validate_hmac_key(hmac_key)
     _validate_limit(max_depth, MAX_DEPTH, 'max_depth')
-    file.write(dumps(obj, with_crc=with_crc, hmac_key=hmac_key,
-                     max_depth=max_depth, registry=reg))
+    if not callable(getattr(file, 'write', None)):
+        raise TypeError("file debe tener un método write() invocable")
+    flags = _encode_flags(with_crc, hmac_key)
+    writer = _StreamingEncodeWriter(file, with_crc=with_crc, hmac_key=hmac_key)
+    writer.write(MAGIC + VERSION)
+    writer.write(struct.pack('B', flags))
+    enc = _Encoder(writer, max_depth=max_depth, registry=reg)
+    enc.encode(obj)
+    writer.finalize()
 
 
 def load(file: _BinaryReader, *, strict: bool = True,
@@ -2637,6 +2714,8 @@ def load(file: _BinaryReader, *, strict: bool = True,
     size_limit = _validate_limit(max_size, MAX_SIZE, 'max_size')
     _validate_limit(max_depth, MAX_DEPTH, 'max_depth')
     _validate_limit(max_hash_work, MAX_HASH_WORK, 'max_hash_work')
+    if not callable(getattr(file, 'read', None)):
+        raise TypeError("file debe tener un método read() invocable")
     data = file.read(size_limit + 1)
     if len(data) > size_limit:
         raise MSCDecodeError(
@@ -2655,6 +2734,12 @@ def dump_compressed(obj: Any, file: _BinaryWriter, level: int = 6, *,
                     registry: Optional[Registry] = None) -> None:
     """Serializa con compresión zlib."""
     reg = _validate_registry(registry)
+    hmac_key = _validate_hmac_key(hmac_key)
+    _validate_limit(max_depth, MAX_DEPTH, 'max_depth')
+    if not callable(getattr(file, 'write', None)):
+        raise TypeError("file debe tener un método write() invocable")
+    if type(level) is not int or not (-1 <= level <= 9):
+        raise ValueError("level debe ser un int entre -1 y 9")
     raw = dumps(
         obj,
         with_crc=with_crc,
@@ -2699,6 +2784,8 @@ def load_compressed(file: _BinaryReader, *, strict: bool = True,
     hmac_key = _validate_hmac_key(hmac_key)
     _validate_limit(max_depth, MAX_DEPTH, 'max_depth')
     _validate_limit(max_hash_work, MAX_HASH_WORK, 'max_hash_work')
+    if not callable(getattr(file, 'read', None)):
+        raise TypeError("file debe tener un método read() invocable")
     header = file.read(4)
     if len(header) < 4:
         raise MSCDecodeError(

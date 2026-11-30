@@ -924,6 +924,6 @@ def test_f2_06_public_exports_and_version() -> None:
             f"F2_06_exports_publicos_completos: getattr(mscs._core, {sym!r}) fallo"
         )
 
-    assert mscs.__version__ == "2.6.1", (
-        "F2_06_exports_publicos_completos: mscs.__version__ debe ser '2.6.1'"
+    assert mscs.__version__ == "2.7.0", (
+        "F2_06_exports_publicos_completos: mscs.__version__ debe ser '2.7.0'"
     )

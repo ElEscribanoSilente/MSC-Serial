@@ -1,29 +1,62 @@
 {
   "archivos": {
+    ".github/workflows/ci.yml": "propio_en_alcance",
+    ".github/workflows/release.yml": "propio_en_alcance",
+    ".gitignore": "propio_en_alcance",
     "CHANGELOG.md": "propio_en_alcance",
-    "src/mscs/__init__.py": "preexistente_intacto",
-    "src/mscs/_core.py": "preexistente_intacto",
-    "tests/benchmark.py": "preexistente_intacto",
-    "tests/security_audit.py": "preexistente_intacto",
-    "tests/test_audit_repairs.py": "preexistente_intacto",
-    "tests/test_fase2_juez.py": "preexistente_intacto",
-    "tests/test_fase2_probador.py": "preexistente_intacto",
-    "tests/test_fuzz.py": "preexistente_intacto",
-    "tests/test_mscs.py": "preexistente_intacto"
+    "README.md": "propio_en_alcance",
+    "pyproject.toml": "propio_en_alcance",
+    "scripts/smoke_installed.py": "propio_en_alcance",
+    "src/mscs/_core.py": "propio_en_alcance",
+    "tests/test_fase2_juez.py": "propio_en_alcance",
+    "tests/test_fase3_juez.py": "propio_en_alcance",
+    "tests/test_fase3_probador.py": "propio_en_alcance"
   },
   "argv": [
     "verificar",
     "--repo",
-    "D:/msc_serial"
+    "D:/msc_serial",
+    "--reporte",
+    "D:/msc_serial/.forja/reportes/juez-1.json",
+    "--reporte",
+    "D:/msc_serial/.forja/reportes/implementador-1.json",
+    "--reporte",
+    "D:/msc_serial/.forja/reportes/implementador-2.json",
+    "--reporte",
+    "D:/msc_serial/.forja/reportes/probador-1.json"
   ],
   "cambios_propios": [
-    "CHANGELOG.md"
+    ".github/workflows/ci.yml",
+    ".github/workflows/release.yml",
+    ".gitignore",
+    "CHANGELOG.md",
+    "README.md",
+    "pyproject.toml",
+    "scripts/smoke_installed.py",
+    "src/mscs/_core.py",
+    "tests/test_fase2_juez.py",
+    "tests/test_fase3_juez.py",
+    "tests/test_fase3_probador.py"
   ],
   "cwd": "D:\\msc_serial",
   "declarados_sin_cambio": [],
-  "enmiendas": [],
+  "enmiendas": [
+    {
+      "autoriza": "Raul (plan 3 fases aprobado e inicia fase 3)",
+      "ignorar": [],
+      "motivo": "Re-legislar asercion literal 2.6.1 -> 2.7.0 en tests/test_fase2_juez.py:927 por bump oficial v2.7.0 de Fase 3",
+      "permitido": [
+        "tests/test_fase2_juez.py"
+      ],
+      "prohibido": [
+        "tests/test_fase2_probador.py"
+      ],
+      "sin_base": [],
+      "utc": "2026-11-30T16:58:02Z"
+    }
+  ],
   "hallazgos": [],
-  "huella_arbol": "440badb1d9928f8c19b9",
+  "huella_arbol": "b749532ce6f30d602d97",
   "no_declarados": [],
   "schema_version": 2,
   "violaciones": 0
