@@ -2,6 +2,16 @@
 
 All notable changes to MSCS are documented here.
 
+## [2.6.1] - 2026-09-13
+
+### Packaging
+- Remove the maintainer release guide from source distributions and remove its
+  link from the README. Ignore local copies and explicitly exclude the file
+  from the sdist build.
+- Make archive validation reject any RELEASING.md file in wheels or source
+  distributions, so future releases cannot reintroduce it silently.
+- Runtime behavior, public API and wire format are unchanged from 2.6.0.
+
 ## [2.6.0] — 2026-09-13
 
 ### Fixed

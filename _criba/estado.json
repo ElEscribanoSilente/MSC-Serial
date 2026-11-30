@@ -74,7 +74,7 @@
   "tests_ancla_nuevos": 17,
   "suite": "301 passed (284 base + 17), security_audit 79/79, cero regresiones",
   "gates": "G0 import + G3 pytest + security_audit + G4 revision doble ciego",
-  "versionado": "sin bump; acumulado en la entrada [2.5.0] del CHANGELOG",
+  "versionado": "release 2.5.1 (2.5.0 ya estaba publicada en PyPI); nueva entrada [2.5.1] en el CHANGELOG, pyproject y __version__ bumpeados",
   "pendientes_fuera_de_alcance": ["tests.CL-REC.3 (falso verde security_audit.py)", "src.CL-LOG.1 (codigo muerto _is_registered)"]
  },
  "exclusiones": [".git", ".hypothesis (datos de fuzzing generados)", ".pytest_cache", "__pycache__", "dist (artefactos de build)", ".benchmarks", ".claude", "*.md y LICENSE (documentacion, no codigo)"]

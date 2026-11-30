@@ -3,7 +3,7 @@
 Binary serialization for Python with explicit class registration, optional
 HMAC-SHA256 authentication, and NumPy/PyTorch support.
 
-Version **2.6.0** · Python **3.9+** · MIT license
+Version **2.6.1** · Python **3.9+** · MIT license
 
 MSCS supports primitive values, containers, shared references, many cyclic
 graphs, registered classes and dataclasses. It uses its own wire format;
@@ -169,6 +169,5 @@ and optional dependency jobs. The suite includes mutation, authentication,
 resource-limit and object graph regressions. Passing tests does not establish
 absence of other defects.
 
-[Release instructions](https://github.com/ElEscribanoSilente/MSC-Serial/blob/main/RELEASING.md)
-· [Security policy](https://github.com/ElEscribanoSilente/MSC-Serial/blob/main/SECURITY.md)
+[Security policy](https://github.com/ElEscribanoSilente/MSC-Serial/blob/main/SECURITY.md)
 · [License](https://github.com/ElEscribanoSilente/MSC-Serial/blob/main/LICENSE)

@@ -64,3 +64,6 @@ Desktop.ini
 /.agents/
 /_criba/
 /CLAUDE.md
+
+# Maintainer-only release notes
+/RELEASING.md
