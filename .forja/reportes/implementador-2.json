@@ -1,0 +1,44 @@
+{
+  "archivos_tocados": [
+    "src/mscs/_core.py"
+  ],
+  "baseline_preservado": true,
+  "comandos_ejecutados": [
+    {
+      "comando": "python -m ruff check --isolated --select E9,F,B,PLE src/mscs/_core.py",
+      "resultado": "pass",
+      "resumen": "All checks passed! (2126 líneas CRLF preservadas, 0 LF-only)"
+    },
+    {
+      "comando": "python -m pytest tests/test_fase1_juez.py -q",
+      "resultado": "fail_preexistente",
+      "resumen": "38 passed, 1 failed in 3.72s (solo falla test_h03_shared_deep_tuple_and_norepr_object_in_set en mscs.loads(data_shared): cost=1048575 > MAX_HASH_WORK=1000000)"
+    },
+    {
+      "comando": "python -m pytest tests/ --ignore=tests/test_fase1_juez.py -q",
+      "resultado": "pass",
+      "resumen": "408 passed, 1 warning in 15.75s"
+    },
+    {
+      "comando": "python tests/security_audit.py",
+      "resultado": "pass",
+      "resumen": "Total: 82 | OK: 79 | Notes: 3 | Fails: 0 | Bugs: 0"
+    },
+    {
+      "comando": "python scripts/check_release.py --tag v2.6.1",
+      "resultado": "pass",
+      "resumen": "Release metadata OK: 2.6.1"
+    }
+  ],
+  "decisiones": [
+    "Implementada validación uniforme con _validate_limit (rechaza bool, float, str y enteros negativos con ValueError) y _validate_hmac_key (rechaza tipos distintos de None/bytes/bytearray/memoryview con TypeError) en _Encoder.__init__, _Decoder.__init__, dumps, dump, loads, load y load_compressed antes de leer streams o encabezados; dump_compressed delega inmediatamente en dumps antes de escribir en file.",
+    "Retención fuerte de obj en _Encoder._assign_ref mediante self._pinned.append(obj), validación uint16 (> 65535 -> MSCEncodeError) en _DATETIME/_TIME/_DECIMAL y serialización de sets/frozensets mediante _encode_set_items sin invocar repr() ni comparaciones directas entre elementos.",
+    "Añadido MAX_CLASS_PATH = 4096 para _ENUM y _OBJ mediante _decode_str(max_len), validación O(n) de pipes con meta.count('|') en _NDARRAY y _TENSOR, flag requires_grad restringido a ('0', '1') y tokens de _parse_shape validados con isascii() and isdigit() tras el chequeo de MAX_DIM_DIGITS."
+  ],
+  "dudas": [
+    "Contradicción entre tests/test_fase1_juez.py::test_h03_shared_deep_tuple_and_norepr_object_in_set y el límite preexistente MAX_HASH_WORK = 1_000_000 en src/mscs/_core.py: el test construye v = (0, 0) duplicado 18 veces (coste expandido 2**20 - 1 = 1,048,575 nodos), serializa shared_set = {v, 1} con dumps() pasando el límite de memoria (peak_shared < 250_000), y luego llama mscs.loads(data_shared) sin incrementar max_hash_work, lo que dispara MSCDecodeError en _Decoder._check_hash_work (cost=1048575 > remaining=999999). Por contrato no se editó tests/test_fase1_juez.py ni se alteró MAX_HASH_WORK fuera de especificación."
+  ],
+  "estado": "parcial",
+  "riesgos": [],
+  "schema_version": 1
+}

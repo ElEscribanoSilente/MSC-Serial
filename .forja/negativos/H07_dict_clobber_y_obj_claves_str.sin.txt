@@ -1,0 +1,62 @@
+FFF                                                                      [100%]
+================================== FAILURES ===================================
+______ test_h07_dict_duplicate_key_pending_does_not_clobber_later_value _______
+
+    def test_h07_dict_duplicate_key_pending_does_not_clobber_later_value():
+        payload = (
+            _HEADER_V2
+            + core._TUPLE
+            + struct.pack("<I", 1)
+            + core._DICT
+            + struct.pack("<I", 2)
+            + _wire_str("a")
+            + _wire_ref(0)
+            + _wire_str("a")
+            + _wire_str("FINAL")
+        )
+    
+        res = mscs.loads(payload)
+>       assert res[0]["a"] == "FINAL", (
+            f"H07: fix-up de entrada previa sobreescribió 'FINAL': {res[0]!r}"
+        )
+E       AssertionError: H07: fix-up de entrada previa sobreescribió 'FINAL': {'a': ({...},)}
+E       assert ({'a': ({'a': ({'a': (...)},)},)},) == 'FINAL'
+
+tests\test_fase1_juez.py:647: AssertionError
+______ test_h07_obj_rejects_non_str_keys_and_non_dict_state[_NormalObj] _______
+
+cls = <class 'test_fase1_juez._NormalObj'>
+
+    @pytest.mark.parametrize("cls", [_NormalObj, _HybridObj])
+    def test_h07_obj_rejects_non_str_keys_and_non_dict_state(cls: type):
+        mscs.register(cls)
+        class_key = core._class_key(cls)
+    
+        bad_key_state = core._DICT + struct.pack("<I", 1) + _wire_int(123) + _wire_int(1)
+        payload_bad_key = _HEADER_V2 + core._OBJ + _wire_str(class_key) + bad_key_state
+>       with pytest.raises(mscs.MSCDecodeError):
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       Failed: DID NOT RAISE <class 'mscs._core.MSCDecodeError'>
+
+tests\test_fase1_juez.py:659: Failed
+______ test_h07_obj_rejects_non_str_keys_and_non_dict_state[_HybridObj] _______
+
+cls = <class 'test_fase1_juez._HybridObj'>
+
+    @pytest.mark.parametrize("cls", [_NormalObj, _HybridObj])
+    def test_h07_obj_rejects_non_str_keys_and_non_dict_state(cls: type):
+        mscs.register(cls)
+        class_key = core._class_key(cls)
+    
+        bad_key_state = core._DICT + struct.pack("<I", 1) + _wire_int(123) + _wire_int(1)
+        payload_bad_key = _HEADER_V2 + core._OBJ + _wire_str(class_key) + bad_key_state
+>       with pytest.raises(mscs.MSCDecodeError):
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       Failed: DID NOT RAISE <class 'mscs._core.MSCDecodeError'>
+
+tests\test_fase1_juez.py:659: Failed
+=========================== short test summary info ===========================
+FAILED tests\test_fase1_juez.py::test_h07_dict_duplicate_key_pending_does_not_clobber_later_value
+FAILED tests\test_fase1_juez.py::test_h07_obj_rejects_non_str_keys_and_non_dict_state[_NormalObj]
+FAILED tests\test_fase1_juez.py::test_h07_obj_rejects_non_str_keys_and_non_dict_state[_HybridObj]
+3 failed, 36 deselected in 3.55s

@@ -1,0 +1,538 @@
+FFFFFFFF                                                                 [100%]
+================================== FAILURES ===================================
+_ test_h06_load_and_load_compressed_reject_negative_max_size_without_reading __
+
+    def test_h06_load_and_load_compressed_reject_negative_max_size_without_reading():
+        spy_load = _SpyStream(_HEADER_V2 + core._NONE)
+        with pytest.raises(ValueError):
+>           mscs.load(spy_load, max_size=-2)
+
+tests\test_fase1_juez.py:547: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+file = <test_fase1_juez._SpyStream object at 0x00000205411556A0>
+
+    def load(file, *, strict: bool = True,
+             hmac_key: Optional[bytes] = None,
+             max_size: Optional[int] = None,
+             max_depth: Optional[int] = None,
+             max_hash_work: Optional[int] = None) -> Any:
+        """Deserializa desde archivo (modo binario).
+    
+        Lee como máximo max_size+1 bytes: un archivo mayor se rechaza sin
+        materializarlo entero, en vez de asignar gigabytes antes del chequeo.
+        """
+        size_limit = MAX_SIZE if max_size is None else max_size
+        data = file.read(size_limit + 1)
+        if len(data) > size_limit:
+>           raise MSCDecodeError(
+                f"Archivo excede el tamaño máximo: >{size_limit:,} bytes. "
+                f"Sube max_size si el dato es confiable."
+            )
+E           mscs._core.MSCDecodeError: Archivo excede el tamaño máximo: >-2 bytes. Sube max_size si el dato es confiable.
+
+src\mscs\_core.py:1715: MSCDecodeError
+____________ test_h06_non_negative_strict_int_params_rejected[-1] _____________
+
+bad_val = -1
+
+    @pytest.mark.parametrize("bad_val", [-1, True, False, 1.5, "10"])
+    def test_h06_non_negative_strict_int_params_rejected(bad_val: object):
+        assert "max_depth" in inspect.signature(mscs.dumps).parameters, (
+            "H06: dumps debe exponer max_depth"
+        )
+        assert {"max_size", "max_depth", "max_hash_work"} <= set(
+            inspect.signature(mscs.loads).parameters
+        ), "H06: loads debe exponer max_size, max_depth y max_hash_work"
+    
+        api_funcs = [
+            mscs.dumps,
+            mscs.dump,
+            mscs.loads,
+            mscs.load,
+            mscs.dump_compressed,
+            mscs.load_compressed,
+        ]
+        sample_payload = _HEADER_V2 + core._NONE
+    
+        for fn in api_funcs:
+            sig = inspect.signature(fn)
+            params = sig.parameters
+            req_pos = sum(
+                1
+                for p in params.values()
+                if p.kind in (inspect.Parameter.POSITIONAL_ONLY, inspect.Parameter.POSITIONAL_OR_KEYWORD)
+                and p.default is inspect.Parameter.empty
+            )
+    
+            for param_name in ("max_size", "max_depth", "max_hash_work"):
+                if param_name not in params:
+                    continue
+                kwargs = {param_name: bad_val}
+                if fn is mscs.dumps:
+                    with pytest.raises(ValueError):
+>                       fn(None, **kwargs)
+
+tests\test_fase1_juez.py:593: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+src\mscs\_core.py:1553: in dumps
+    enc.encode(obj)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+self = <mscs._core._Encoder object at 0x0000020540FB88E0>, obj = None
+
+    def encode(self, obj: Any):
+        self.depth += 1
+        if self.depth > self.max_depth:
+>           raise MSCEncodeError(
+                f"Profundidad máxima excedida ({self.max_depth}). "
+                f"¿Referencia circular no detectada?"
+            )
+E           mscs._core.MSCEncodeError: Profundidad máxima excedida (-1). ¿Referencia circular no detectada?
+
+src\mscs\_core.py:491: MSCEncodeError
+___________ test_h06_non_negative_strict_int_params_rejected[True] ____________
+
+bad_val = True
+
+    @pytest.mark.parametrize("bad_val", [-1, True, False, 1.5, "10"])
+    def test_h06_non_negative_strict_int_params_rejected(bad_val: object):
+        assert "max_depth" in inspect.signature(mscs.dumps).parameters, (
+            "H06: dumps debe exponer max_depth"
+        )
+        assert {"max_size", "max_depth", "max_hash_work"} <= set(
+            inspect.signature(mscs.loads).parameters
+        ), "H06: loads debe exponer max_size, max_depth y max_hash_work"
+    
+        api_funcs = [
+            mscs.dumps,
+            mscs.dump,
+            mscs.loads,
+            mscs.load,
+            mscs.dump_compressed,
+            mscs.load_compressed,
+        ]
+        sample_payload = _HEADER_V2 + core._NONE
+    
+        for fn in api_funcs:
+            sig = inspect.signature(fn)
+            params = sig.parameters
+            req_pos = sum(
+                1
+                for p in params.values()
+                if p.kind in (inspect.Parameter.POSITIONAL_ONLY, inspect.Parameter.POSITIONAL_OR_KEYWORD)
+                and p.default is inspect.Parameter.empty
+            )
+    
+            for param_name in ("max_size", "max_depth", "max_hash_work"):
+                if param_name not in params:
+                    continue
+                kwargs = {param_name: bad_val}
+                if fn is mscs.dumps:
+>                   with pytest.raises(ValueError):
+                         ^^^^^^^^^^^^^^^^^^^^^^^^^
+E                   Failed: DID NOT RAISE <class 'ValueError'>
+
+tests\test_fase1_juez.py:592: Failed
+___________ test_h06_non_negative_strict_int_params_rejected[False] ___________
+
+bad_val = False
+
+    @pytest.mark.parametrize("bad_val", [-1, True, False, 1.5, "10"])
+    def test_h06_non_negative_strict_int_params_rejected(bad_val: object):
+        assert "max_depth" in inspect.signature(mscs.dumps).parameters, (
+            "H06: dumps debe exponer max_depth"
+        )
+        assert {"max_size", "max_depth", "max_hash_work"} <= set(
+            inspect.signature(mscs.loads).parameters
+        ), "H06: loads debe exponer max_size, max_depth y max_hash_work"
+    
+        api_funcs = [
+            mscs.dumps,
+            mscs.dump,
+            mscs.loads,
+            mscs.load,
+            mscs.dump_compressed,
+            mscs.load_compressed,
+        ]
+        sample_payload = _HEADER_V2 + core._NONE
+    
+        for fn in api_funcs:
+            sig = inspect.signature(fn)
+            params = sig.parameters
+            req_pos = sum(
+                1
+                for p in params.values()
+                if p.kind in (inspect.Parameter.POSITIONAL_ONLY, inspect.Parameter.POSITIONAL_OR_KEYWORD)
+                and p.default is inspect.Parameter.empty
+            )
+    
+            for param_name in ("max_size", "max_depth", "max_hash_work"):
+                if param_name not in params:
+                    continue
+                kwargs = {param_name: bad_val}
+                if fn is mscs.dumps:
+                    with pytest.raises(ValueError):
+>                       fn(None, **kwargs)
+
+tests\test_fase1_juez.py:593: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+src\mscs\_core.py:1553: in dumps
+    enc.encode(obj)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+self = <mscs._core._Encoder object at 0x0000020540D58160>, obj = None
+
+    def encode(self, obj: Any):
+        self.depth += 1
+        if self.depth > self.max_depth:
+>           raise MSCEncodeError(
+                f"Profundidad máxima excedida ({self.max_depth}). "
+                f"¿Referencia circular no detectada?"
+            )
+E           mscs._core.MSCEncodeError: Profundidad máxima excedida (False). ¿Referencia circular no detectada?
+
+src\mscs\_core.py:491: MSCEncodeError
+____________ test_h06_non_negative_strict_int_params_rejected[1.5] ____________
+
+bad_val = 1.5
+
+    @pytest.mark.parametrize("bad_val", [-1, True, False, 1.5, "10"])
+    def test_h06_non_negative_strict_int_params_rejected(bad_val: object):
+        assert "max_depth" in inspect.signature(mscs.dumps).parameters, (
+            "H06: dumps debe exponer max_depth"
+        )
+        assert {"max_size", "max_depth", "max_hash_work"} <= set(
+            inspect.signature(mscs.loads).parameters
+        ), "H06: loads debe exponer max_size, max_depth y max_hash_work"
+    
+        api_funcs = [
+            mscs.dumps,
+            mscs.dump,
+            mscs.loads,
+            mscs.load,
+            mscs.dump_compressed,
+            mscs.load_compressed,
+        ]
+        sample_payload = _HEADER_V2 + core._NONE
+    
+        for fn in api_funcs:
+            sig = inspect.signature(fn)
+            params = sig.parameters
+            req_pos = sum(
+                1
+                for p in params.values()
+                if p.kind in (inspect.Parameter.POSITIONAL_ONLY, inspect.Parameter.POSITIONAL_OR_KEYWORD)
+                and p.default is inspect.Parameter.empty
+            )
+    
+            for param_name in ("max_size", "max_depth", "max_hash_work"):
+                if param_name not in params:
+                    continue
+                kwargs = {param_name: bad_val}
+                if fn is mscs.dumps:
+>                   with pytest.raises(ValueError):
+                         ^^^^^^^^^^^^^^^^^^^^^^^^^
+E                   Failed: DID NOT RAISE <class 'ValueError'>
+
+tests\test_fase1_juez.py:592: Failed
+____________ test_h06_non_negative_strict_int_params_rejected[10] _____________
+
+bad_val = '10'
+
+    @pytest.mark.parametrize("bad_val", [-1, True, False, 1.5, "10"])
+    def test_h06_non_negative_strict_int_params_rejected(bad_val: object):
+        assert "max_depth" in inspect.signature(mscs.dumps).parameters, (
+            "H06: dumps debe exponer max_depth"
+        )
+        assert {"max_size", "max_depth", "max_hash_work"} <= set(
+            inspect.signature(mscs.loads).parameters
+        ), "H06: loads debe exponer max_size, max_depth y max_hash_work"
+    
+        api_funcs = [
+            mscs.dumps,
+            mscs.dump,
+            mscs.loads,
+            mscs.load,
+            mscs.dump_compressed,
+            mscs.load_compressed,
+        ]
+        sample_payload = _HEADER_V2 + core._NONE
+    
+        for fn in api_funcs:
+            sig = inspect.signature(fn)
+            params = sig.parameters
+            req_pos = sum(
+                1
+                for p in params.values()
+                if p.kind in (inspect.Parameter.POSITIONAL_ONLY, inspect.Parameter.POSITIONAL_OR_KEYWORD)
+                and p.default is inspect.Parameter.empty
+            )
+    
+            for param_name in ("max_size", "max_depth", "max_hash_work"):
+                if param_name not in params:
+                    continue
+                kwargs = {param_name: bad_val}
+                if fn is mscs.dumps:
+                    with pytest.raises(ValueError):
+>                       fn(None, **kwargs)
+
+tests\test_fase1_juez.py:593: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+src\mscs\_core.py:1553: in dumps
+    enc.encode(obj)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+self = <mscs._core._Encoder object at 0x000002054253FFA0>, obj = None
+
+    def encode(self, obj: Any):
+        self.depth += 1
+>       if self.depth > self.max_depth:
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       TypeError: '>' not supported between instances of 'int' and 'str'
+
+src\mscs\_core.py:490: TypeError
+___ test_h06_hmac_key_type_rejected_in_dumps_and_loads_including_v1[texto] ____
+
+bad_key = 'texto'
+
+    @pytest.mark.parametrize("bad_key", ["texto", 123])
+    def test_h06_hmac_key_type_rejected_in_dumps_and_loads_including_v1(bad_key: object):
+        with pytest.raises(TypeError):
+            mscs.dumps(None, hmac_key=bad_key)
+    
+        with pytest.raises(TypeError):
+>           mscs.loads(_HEADER_V2 + core._NONE, hmac_key=bad_key)
+
+tests\test_fase1_juez.py:622: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+data = b'MSCS\x02\x00\x00'
+
+    def loads(data: bytes, *, strict: bool = True,
+              hmac_key: Optional[bytes] = None,
+              max_size: Optional[int] = None,
+              max_depth: Optional[int] = None,
+              max_hash_work: Optional[int] = None) -> Any:
+        """
+        Deserializa bytes a objeto.
+    
+        strict=True: solo reconstruye clases registradas (lanza MSCSecurityError).
+        strict=False: clases no registradas retornan dict fallback.
+        hmac_key: si se proporciona, verifica HMAC-SHA256 antes de deserializar.
+                  Lanza MSCSecurityError si la firma no coincide.
+        max_size: tope del blob TOTAL (default MAX_SIZE). Acota la suma de todos
+                  los campos, no solo cada campo individual; el blob se rechaza
+                  antes de decodificar si lo excede. Ajústalo bajo para entrada
+                  no confiable (el pico de memoria es un múltiplo por el overhead
+                  de objetos Python).
+        max_depth: profundidad máxima de anidamiento (default MAX_DEPTH).
+        max_hash_work: presupuesto acumulado de hash (default MAX_HASH_WORK).
+                       Cuenta nodos expandidos de tuples/frozensets y un nodo
+                       por clave/item escalar. No limita métodos de clases
+                       registradas ni el coste de colisiones de hash.
+    
+        max_size y max_depth son los knobs soportados; reasignar mscs.MAX_SIZE /
+        mscs.MAX_DEPTH no tiene efecto (son nombres re-exportados, no los globals
+        que lee _core).
+        """
+        size_limit = MAX_SIZE if max_size is None else max_size
+        if len(data) < 6:
+            raise MSCDecodeError("Datos demasiado cortos para ser MSC Serial")
+        # Tope total ANTES del dispatch de versión: acota v1 y v2 por igual y
+        # rechaza el payload entero (muchos campos individualmente válidos cuya
+        # suma excede el límite) sin construir estructuras encima.
+        if len(data) > size_limit:
+            raise MSCDecodeError(
+                f"Payload excede el tamaño máximo: {len(data):,} > {size_limit:,} bytes. "
+                f"Sube max_size si el dato es confiable."
+            )
+        if data[:4] != MAGIC:
+            raise MSCDecodeError(f"Magic bytes inválidos: {data[:4]!r}")
+        ver = data[4:5]
+    
+        if ver == b'\x01':
+            # Retrocompatibilidad con v1.0 (sin flags, sin integridad in-band).
+            # El formato v1 no puede transportar HMAC: si el llamante exige
+            # autenticación, un payload v1 nunca la satisface. Rechazarlo
+            # (fail-closed) cierra el downgrade de un v2 firmado a un v1 sin
+            # firma, que de otro modo evade por completo la verificación HMAC.
+            if hmac_key is not None:
+                raise MSCSecurityError(
+                    "Se proporcionó hmac_key pero el payload es v1 (sin soporte HMAC). "
+                    "Posible ataque de downgrade."
+                )
+            buf = io.BytesIO(data)
+            buf.seek(5)
+            # Respeta el strict del llamante: forzar strict=False sería otro
+            # downgrade silencioso de la política de seguridad solicitada.
+            dec = _Decoder(buf, strict=strict, max_depth=max_depth, max_hash_work=max_hash_work)
+            result = dec.assert_fully_resolved(dec.decode())
+            # Trailing bytes: mismo control que la rama v2 (paridad de versión).
+            # v1 no tiene CRC/HMAC in-band, así que el payload real acaba en
+            # len(data); cualquier byte de más es corrupción o smuggling.
+            if buf.tell() != len(data):
+                raise MSCDecodeError(
+                    f"Trailing bytes: se consumieron {buf.tell()} de "
+                    f"{len(data)} bytes. Payload posiblemente corrupto o "
+                    f"manipulado."
+                )
+            return result
+    
+        if ver != VERSION:
+            raise MSCDecodeError(f"Versión no soportada: {ver!r}")
+    
+        flags = data[5]
+        has_crc = bool(flags & 0x01)
+        has_hmac = bool(flags & 0x02)
+    
+        # ── Determinar dónde termina el payload real ──
+        decode_data = data
+        if has_hmac:
+            if len(data) < 6 + _HMAC_DIGEST_SIZE:
+                raise MSCDecodeError("Datos truncados: falta HMAC")
+            stored_mac = data[-_HMAC_DIGEST_SIZE:]
+            payload_for_mac = data[:-_HMAC_DIGEST_SIZE]
+            if hmac_key is None:
+                raise MSCSecurityError(
+                    "Payload firmado con HMAC pero no se proporcionó hmac_key"
+                )
+            computed_mac = hmac.new(hmac_key, payload_for_mac, hashlib.sha256).digest()
+            if not hmac.compare_digest(stored_mac, computed_mac):
+                raise MSCSecurityError("HMAC-SHA256 no coincide: payload manipulado o clave incorrecta")
+            decode_data = payload_for_mac
+        elif hmac_key is not None:
+>           raise MSCSecurityError(
+                "Se proporcionó hmac_key pero el payload no tiene flag HMAC. "
+                "Posible ataque de downgrade."
+            )
+E           mscs._core.MSCSecurityError: Se proporcionó hmac_key pero el payload no tiene flag HMAC. Posible ataque de downgrade.
+
+src\mscs\_core.py:1657: MSCSecurityError
+____ test_h06_hmac_key_type_rejected_in_dumps_and_loads_including_v1[123] _____
+
+bad_key = 123
+
+    @pytest.mark.parametrize("bad_key", ["texto", 123])
+    def test_h06_hmac_key_type_rejected_in_dumps_and_loads_including_v1(bad_key: object):
+        with pytest.raises(TypeError):
+            mscs.dumps(None, hmac_key=bad_key)
+    
+        with pytest.raises(TypeError):
+>           mscs.loads(_HEADER_V2 + core._NONE, hmac_key=bad_key)
+
+tests\test_fase1_juez.py:622: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+data = b'MSCS\x02\x00\x00'
+
+    def loads(data: bytes, *, strict: bool = True,
+              hmac_key: Optional[bytes] = None,
+              max_size: Optional[int] = None,
+              max_depth: Optional[int] = None,
+              max_hash_work: Optional[int] = None) -> Any:
+        """
+        Deserializa bytes a objeto.
+    
+        strict=True: solo reconstruye clases registradas (lanza MSCSecurityError).
+        strict=False: clases no registradas retornan dict fallback.
+        hmac_key: si se proporciona, verifica HMAC-SHA256 antes de deserializar.
+                  Lanza MSCSecurityError si la firma no coincide.
+        max_size: tope del blob TOTAL (default MAX_SIZE). Acota la suma de todos
+                  los campos, no solo cada campo individual; el blob se rechaza
+                  antes de decodificar si lo excede. Ajústalo bajo para entrada
+                  no confiable (el pico de memoria es un múltiplo por el overhead
+                  de objetos Python).
+        max_depth: profundidad máxima de anidamiento (default MAX_DEPTH).
+        max_hash_work: presupuesto acumulado de hash (default MAX_HASH_WORK).
+                       Cuenta nodos expandidos de tuples/frozensets y un nodo
+                       por clave/item escalar. No limita métodos de clases
+                       registradas ni el coste de colisiones de hash.
+    
+        max_size y max_depth son los knobs soportados; reasignar mscs.MAX_SIZE /
+        mscs.MAX_DEPTH no tiene efecto (son nombres re-exportados, no los globals
+        que lee _core).
+        """
+        size_limit = MAX_SIZE if max_size is None else max_size
+        if len(data) < 6:
+            raise MSCDecodeError("Datos demasiado cortos para ser MSC Serial")
+        # Tope total ANTES del dispatch de versión: acota v1 y v2 por igual y
+        # rechaza el payload entero (muchos campos individualmente válidos cuya
+        # suma excede el límite) sin construir estructuras encima.
+        if len(data) > size_limit:
+            raise MSCDecodeError(
+                f"Payload excede el tamaño máximo: {len(data):,} > {size_limit:,} bytes. "
+                f"Sube max_size si el dato es confiable."
+            )
+        if data[:4] != MAGIC:
+            raise MSCDecodeError(f"Magic bytes inválidos: {data[:4]!r}")
+        ver = data[4:5]
+    
+        if ver == b'\x01':
+            # Retrocompatibilidad con v1.0 (sin flags, sin integridad in-band).
+            # El formato v1 no puede transportar HMAC: si el llamante exige
+            # autenticación, un payload v1 nunca la satisface. Rechazarlo
+            # (fail-closed) cierra el downgrade de un v2 firmado a un v1 sin
+            # firma, que de otro modo evade por completo la verificación HMAC.
+            if hmac_key is not None:
+                raise MSCSecurityError(
+                    "Se proporcionó hmac_key pero el payload es v1 (sin soporte HMAC). "
+                    "Posible ataque de downgrade."
+                )
+            buf = io.BytesIO(data)
+            buf.seek(5)
+            # Respeta el strict del llamante: forzar strict=False sería otro
+            # downgrade silencioso de la política de seguridad solicitada.
+            dec = _Decoder(buf, strict=strict, max_depth=max_depth, max_hash_work=max_hash_work)
+            result = dec.assert_fully_resolved(dec.decode())
+            # Trailing bytes: mismo control que la rama v2 (paridad de versión).
+            # v1 no tiene CRC/HMAC in-band, así que el payload real acaba en
+            # len(data); cualquier byte de más es corrupción o smuggling.
+            if buf.tell() != len(data):
+                raise MSCDecodeError(
+                    f"Trailing bytes: se consumieron {buf.tell()} de "
+                    f"{len(data)} bytes. Payload posiblemente corrupto o "
+                    f"manipulado."
+                )
+            return result
+    
+        if ver != VERSION:
+            raise MSCDecodeError(f"Versión no soportada: {ver!r}")
+    
+        flags = data[5]
+        has_crc = bool(flags & 0x01)
+        has_hmac = bool(flags & 0x02)
+    
+        # ── Determinar dónde termina el payload real ──
+        decode_data = data
+        if has_hmac:
+            if len(data) < 6 + _HMAC_DIGEST_SIZE:
+                raise MSCDecodeError("Datos truncados: falta HMAC")
+            stored_mac = data[-_HMAC_DIGEST_SIZE:]
+            payload_for_mac = data[:-_HMAC_DIGEST_SIZE]
+            if hmac_key is None:
+                raise MSCSecurityError(
+                    "Payload firmado con HMAC pero no se proporcionó hmac_key"
+                )
+            computed_mac = hmac.new(hmac_key, payload_for_mac, hashlib.sha256).digest()
+            if not hmac.compare_digest(stored_mac, computed_mac):
+                raise MSCSecurityError("HMAC-SHA256 no coincide: payload manipulado o clave incorrecta")
+            decode_data = payload_for_mac
+        elif hmac_key is not None:
+>           raise MSCSecurityError(
+                "Se proporcionó hmac_key pero el payload no tiene flag HMAC. "
+                "Posible ataque de downgrade."
+            )
+E           mscs._core.MSCSecurityError: Se proporcionó hmac_key pero el payload no tiene flag HMAC. Posible ataque de downgrade.
+
+src\mscs\_core.py:1657: MSCSecurityError
+=========================== short test summary info ===========================
+FAILED tests\test_fase1_juez.py::test_h06_load_and_load_compressed_reject_negative_max_size_without_reading
+FAILED tests\test_fase1_juez.py::test_h06_non_negative_strict_int_params_rejected[-1]
+FAILED tests\test_fase1_juez.py::test_h06_non_negative_strict_int_params_rejected[True]
+FAILED tests\test_fase1_juez.py::test_h06_non_negative_strict_int_params_rejected[False]
+FAILED tests\test_fase1_juez.py::test_h06_non_negative_strict_int_params_rejected[1.5]
+FAILED tests\test_fase1_juez.py::test_h06_non_negative_strict_int_params_rejected[10]
+FAILED tests\test_fase1_juez.py::test_h06_hmac_key_type_rejected_in_dumps_and_loads_including_v1[texto]
+FAILED tests\test_fase1_juez.py::test_h06_hmac_key_type_rejected_in_dumps_and_loads_including_v1[123]
+8 failed, 31 deselected in 4.16s
