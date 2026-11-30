@@ -1,0 +1,488 @@
+FFFFFFF.FFFF.F                                                           [100%]
+================================== FAILURES ===================================
+_____________ test_h04_ndarray_meta_pipe_bomb_rejected_low_memory _____________
+
+    def test_h04_ndarray_meta_pipe_bomb_rejected_low_memory():
+        pytest.importorskip("numpy")
+        payload = _HEADER_V2 + core._NDARRAY + _wire_str("|" * 2_000_000) + struct.pack("<I", 0)
+    
+        tracemalloc.start()
+        try:
+            with pytest.raises(mscs.MSCDecodeError):
+                mscs.loads(payload)
+            _, peak = tracemalloc.get_traced_memory()
+        finally:
+            tracemalloc.stop()
+    
+>       assert peak < 6_000_000, f"H04: pico de memoria excesivo en _NDARRAY meta: {peak} bytes"
+E       AssertionError: H04: pico de memoria excesivo en _NDARRAY meta: 19162601 bytes
+E       assert 19162601 < 6000000
+
+tests\test_fase1_juez.py:407: AssertionError
+_____________ test_h04_tensor_meta_pipe_bomb_rejected_low_memory ______________
+
+    def test_h04_tensor_meta_pipe_bomb_rejected_low_memory():
+        pytest.importorskip("torch")
+        payload = _HEADER_V2 + core._TENSOR + _wire_str("|" * 2_000_000) + struct.pack("<I", 0)
+    
+        tracemalloc.start()
+        try:
+            with pytest.raises(mscs.MSCDecodeError):
+>               mscs.loads(payload)
+
+tests\test_fase1_juez.py:417: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+src\mscs\_core.py:1681: in loads
+    result = dec.assert_fully_resolved(dec.decode())
+                                       ^^^^^^^^^^^^
+src\mscs\_core.py:957: in decode
+    return self._decode()
+           ^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+self = <mscs._core._Decoder object at 0x0000014D482B7ED0>
+
+    def _decode(self) -> Any:
+        tag = self._read(1)
+    
+        if tag == _NONE:
+            return None
+    
+        if tag == _BOOL:
+            return self._read(1) == b'\x01'
+    
+        if tag == _INT:
+            n = struct.unpack('<H', self._read(2))[0]
+            if n > MAX_INT_BYTES:
+                raise MSCDecodeError(
+                    f"Entero demasiado grande: {n:,} bytes "
+                    f"(límite: {MAX_INT_BYTES:,}) en {self._path_str()}"
+                )
+            return int.from_bytes(self._read(n), 'little', signed=True)
+    
+        if tag == _FLOAT:
+            return struct.unpack('<d', self._read(8))[0]
+    
+        if tag == _COMPLEX:
+            r, i = struct.unpack('<dd', self._read(16))
+            return complex(r, i)
+    
+        if tag == _REF:
+            ref_id = struct.unpack('<I', self._read(4))[0]
+            if ref_id not in self.refs:
+                raise MSCDecodeError(
+                    f"Referencia inválida: {ref_id} en {self._path_str()}"
+                )
+            val = self.refs[ref_id]
+            if val is _PENDING_SLOT:
+                # Ref hacia un ancestro aún en construcción: se entrega un
+                # sentinela y cada sitio de inserción registra un fix-up
+                # (contenedores mutables) o falla cerrado (posiciones
+                # hasheadas, donde parchear es imposible).
+                return _Pending(ref_id)
+            return val
+    
+        if tag == _STR:
+            n = self._read_length(MAX_STRING)
+            s = self._read(n).decode('utf-8')
+            return self._store_ref(s)
+    
+        if tag == _BYTES:
+            n = self._read_length(MAX_STRING)
+            b = self._read(n)
+            return self._store_ref(b)
+    
+        if tag == _BYTEARRAY:
+            n = self._read_length(MAX_STRING)
+            ba = bytearray(self._read(n))
+            return self._store_ref(ba)
+    
+        if tag == _UUID:
+            raw = self._read(16)
+            return UUID(bytes=raw)
+    
+        if tag == _PATH:
+            n = self._read_length(MAX_STRING)
+            s = self._read(n).decode('utf-8')
+            if '\x00' in s:
+                raise MSCSecurityError(
+                    f"Path contiene null bytes — posible ataque de inyección"
+                )
+            return Path(s)
+    
+        if tag == _DATETIME:
+            n = struct.unpack('<H', self._read(2))[0]
+            s = self._read(n).decode('utf-8')
+            return datetime.fromisoformat(s)
+    
+        if tag == _DATE:
+            y, m, d = struct.unpack('<HBB', self._read(4))
+            return date(y, m, d)
+    
+        if tag == _TIME:
+            n = struct.unpack('<H', self._read(2))[0]
+            s = self._read(n).decode('utf-8')
+            return time.fromisoformat(s)
+    
+        if tag == _TIMEDELTA2:
+            # v2.2: tag dedicado, sin ambiguedad
+            days, secs, us = struct.unpack('<iiI', self._read(12))
+            return timedelta(days=days, seconds=secs, microseconds=us)
+    
+        if tag == _TIMEDELTA:
+            # Legacy: payloads v2.0/v2.1 usaban el mismo tag para 2 formatos.
+            # Heuristica: v2.1 = (days:i4, seconds:i4, microseconds:U4)
+            #             v2.0 = (days:i4, total_seconds:f8)
+            raw12 = self._read(12)
+            days_21, secs_21, us_21 = struct.unpack('<iiI', raw12)
+            if 0 <= secs_21 < 86400 and us_21 < 1_000_000:
+                return timedelta(days=days_21, seconds=secs_21, microseconds=us_21)
+            # Fallback v2.0
+            _days_20, total_20 = struct.unpack('<id', raw12)
+            return timedelta(seconds=total_20)
+    
+        if tag == _DECIMAL:
+            n = struct.unpack('<H', self._read(2))[0]
+            s = self._read(n).decode('utf-8')
+            return Decimal(s)
+    
+        if tag == _ENUM:
+            class_path = self._decode_str()
+            self.path.append(f'Enum({class_path})')
+            value = self.decode()
+            self.path.pop()
+            if type(value) is _Pending:
+                # Sin este chequeo, en strict=False el sentinela escaparía
+                # dentro del dict {'__enum__', '__value__'} sin fix-up
+                # registrado (fuga silenciosa de un placeholder al usuario).
+                raise MSCDecodeError(
+                    f"Enum value referencia un contenedor en construcción "
+                    f"en {self._path_str()} — payload corrupto o forjado"
+                )
+            cls = _get_registered(class_path) if self.strict else _registry.get(class_path)
+            if cls is not None:
+                # El tag ENUM solo debe reconstruir Enums. Sin este chequeo,
+                # un payload puede apuntar a CUALQUIER clase registrada y
+                # forzar cls(value) con value del atacante — confusión de
+                # tipos que invoca el constructor fuera del modelo previsto.
+                if not (isinstance(cls, type) and issubclass(cls, Enum)):
+                    raise MSCSecurityError(
+                        f"Tag ENUM referencia clase no-Enum: {class_path!r}. "
+                        f"Posible confusión de tipos."
+                    )
+                return self._resolve_enum(cls, value)
+            else:
+                return {'__enum__': class_path, '__value__': value}
+    
+        if tag == _LIST:
+            n = self._read_length()
+            result = []
+            self._store_ref(result)
+            for i in range(n):
+                self.path.append(f'[{i}]')
+                item = self.decode()
+                self.path.pop()
+                result.append(item)
+                if type(item) is _Pending:
+                    # Hueco hacia una tupla ancestro en construcción:
+                    # se parchea cuando esta se materialice.
+                    self._defer(item, lambda v, c=result, k=i: c.__setitem__(k, v))
+            return result
+    
+        if tag == _TUPLE:
+            n = self._read_length()
+            # Reserva el slot ANTES de decodificar hijos (mismo orden que
+            # el encoder). La tupla no existe hasta tener todos sus items:
+            # los _REF hacia ella durante esta ventana reciben un sentinela
+            # y se resuelven vía fix-ups al materializarla.
+            ref_id = self._reserve_ref()
+            items = []
+            has_pending = False
+            for i in range(n):
+                self.path.append(f'({i})')
+                item = self.decode()
+                self.path.pop()
+                items.append(item)
+                if type(item) is _Pending:
+                    has_pending = True
+            if not has_pending:
+                t = tuple(items)
+                self._resolve_ref(ref_id, t)
+                return t
+            # Algún item referencia un ancestro aún en construcción: esta
+            # tupla queda pendiente y se materializa (en cascada) cuando
+            # el último ancestro pendiente se resuelva.
+            pending_slots = [i for i, item in enumerate(items)
+                             if type(item) is _Pending]
+            remaining = [len(pending_slots)]
+    
+            def _fill_slot(idx):
+                def _fixup(value):
+                    items[idx] = value
+                    remaining[0] -= 1
+                    if remaining[0] == 0:
+                        self._resolve_ref(ref_id, tuple(items))
+                return _fixup
+    
+            for idx in pending_slots:
+                self._defer(items[idx], _fill_slot(idx))
+            return _Pending(ref_id)
+    
+        if tag == _FROZENSET:
+            n = self._read_length()
+            # Reserva el slot ANTES de decodificar hijos (mismo orden que
+            # el encoder).
+            ref_id = self._reserve_ref()
+            items = []
+            for _ in range(n):
+                item = self.decode()
+                if type(item) is _Pending:
+                    # Un frozenset legítimo no puede referenciar un contenedor
+                    # en construcción: exigiría hashear un ciclo (inconstruible).
+                    raise MSCDecodeError(
+                        f"frozenset referencia un contenedor en construcción en "
+                        f"{self._path_str()} — payload corrupto o forjado"
+                    )
+                self._check_hash_work(item)
+                items.append(item)
+            result = frozenset(items)
+            self._resolve_ref(ref_id, result)
+            return result
+    
+        if tag == _SET:
+            n = self._read_length()
+            result = set()
+            self._store_ref(result)
+            for _ in range(n):
+                item = self.decode()
+                if type(item) is _Pending:
+                    raise MSCDecodeError(
+                        f"set contiene una referencia a un contenedor en "
+                        f"construcción en {self._path_str()} — payload "
+                        f"corrupto o forjado"
+                    )
+                self._check_hash_work(item)
+                result.add(item)
+            return result
+    
+        if tag == _DICT:
+            n = self._read_length()
+            result = {}
+            self._store_ref(result)
+            for i in range(n):
+                k = self.decode()
+                if type(k) is _Pending:
+                    raise MSCDecodeError(
+                        f"clave de dict referencia un contenedor en "
+                        f"construcción en {self._path_str()} — payload "
+                        f"corrupto o forjado"
+                    )
+                self.path.append(f'[item {i}]')
+                v = self.decode()
+                self.path.pop()
+                self._set_dict_item(result, k, v)
+                if type(v) is _Pending:
+                    self._defer(v, lambda val, c=result, key=k: self._set_dict_item(c, key, val))
+            return result
+    
+        if tag == _NDARRAY:
+            if _np is None:
+                raise MSCDecodeError("numpy requerido para deserializar arrays")
+            meta = self._decode_str()
+            dtype_str, shape_str = meta.split('|')
+            if not _is_safe_dtype(dtype_str):
+                raise MSCSecurityError(
+                    f"numpy dtype no permitido en deserialización: {dtype_str!r}"
+                )
+            shape = self._parse_shape(shape_str)
+            n = self._read_length(MAX_SIZE)
+            raw = self._read(n)
+            arr = _np.frombuffer(raw, dtype=_np.dtype(dtype_str)).copy().reshape(shape)
+            return self._store_ref(arr)
+    
+        if tag == _TENSOR:
+            if _torch is None or _np is None:
+                raise MSCDecodeError("torch y numpy requeridos para deserializar tensores")
+            meta = self._decode_str()
+            parts = meta.split('|')
+            dtype_str, shape_str = parts[0], parts[1]
+            requires_grad = parts[2] == '1' if len(parts) > 2 else False
+            if dtype_str != 'bfloat16' and not _is_safe_dtype(dtype_str):
+>               raise MSCSecurityError(
+                    f"tensor dtype no permitido: {dtype_str!r}"
+                )
+E               mscs._core.MSCSecurityError: tensor dtype no permitido: ''
+
+src\mscs\_core.py:1339: MSCSecurityError
+__ test_h04_tensor_meta_fields_and_requires_grad_rejected[float32|1|0|extra] __
+
+meta = 'float32|1|0|extra'
+
+    @pytest.mark.parametrize("meta", ["float32|1|0|extra", "float32|1|2"])
+    def test_h04_tensor_meta_fields_and_requires_grad_rejected(meta: str):
+        pytest.importorskip("torch")
+        raw = b"\x00\x00\x00\x00"
+        payload = _HEADER_V2 + core._TENSOR + _wire_str(meta) + struct.pack("<I", len(raw)) + raw
+    
+>       with pytest.raises(mscs.MSCDecodeError):
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       Failed: DID NOT RAISE <class 'mscs._core.MSCDecodeError'>
+
+tests\test_fase1_juez.py:431: Failed
+_____ test_h04_tensor_meta_fields_and_requires_grad_rejected[float32|1|2] _____
+
+meta = 'float32|1|2'
+
+    @pytest.mark.parametrize("meta", ["float32|1|0|extra", "float32|1|2"])
+    def test_h04_tensor_meta_fields_and_requires_grad_rejected(meta: str):
+        pytest.importorskip("torch")
+        raw = b"\x00\x00\x00\x00"
+        payload = _HEADER_V2 + core._TENSOR + _wire_str(meta) + struct.pack("<I", len(raw)) + raw
+    
+>       with pytest.raises(mscs.MSCDecodeError):
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       Failed: DID NOT RAISE <class 'mscs._core.MSCDecodeError'>
+
+tests\test_fase1_juez.py:431: Failed
+_________________ test_h04_ndarray_strict_shape_rejected[-1] __________________
+
+bad_shape = '-1'
+
+    @pytest.mark.parametrize("bad_shape", ["-1", "+1", " 1 ", "1xx2", "\u0661"])
+    def test_h04_ndarray_strict_shape_rejected(bad_shape: str):
+        pytest.importorskip("numpy")
+        raw = b"\x00\x00\x00\x00"
+        meta = f"float32|{bad_shape}"
+        payload = _HEADER_V2 + core._NDARRAY + _wire_str(meta) + struct.pack("<I", len(raw)) + raw
+    
+>       with pytest.raises(mscs.MSCDecodeError):
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       Failed: DID NOT RAISE <class 'mscs._core.MSCDecodeError'>
+
+tests\test_fase1_juez.py:442: Failed
+_________________ test_h04_ndarray_strict_shape_rejected[+1] __________________
+
+bad_shape = '+1'
+
+    @pytest.mark.parametrize("bad_shape", ["-1", "+1", " 1 ", "1xx2", "\u0661"])
+    def test_h04_ndarray_strict_shape_rejected(bad_shape: str):
+        pytest.importorskip("numpy")
+        raw = b"\x00\x00\x00\x00"
+        meta = f"float32|{bad_shape}"
+        payload = _HEADER_V2 + core._NDARRAY + _wire_str(meta) + struct.pack("<I", len(raw)) + raw
+    
+>       with pytest.raises(mscs.MSCDecodeError):
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       Failed: DID NOT RAISE <class 'mscs._core.MSCDecodeError'>
+
+tests\test_fase1_juez.py:442: Failed
+_________________ test_h04_ndarray_strict_shape_rejected[ 1 ] _________________
+
+bad_shape = ' 1 '
+
+    @pytest.mark.parametrize("bad_shape", ["-1", "+1", " 1 ", "1xx2", "\u0661"])
+    def test_h04_ndarray_strict_shape_rejected(bad_shape: str):
+        pytest.importorskip("numpy")
+        raw = b"\x00\x00\x00\x00"
+        meta = f"float32|{bad_shape}"
+        payload = _HEADER_V2 + core._NDARRAY + _wire_str(meta) + struct.pack("<I", len(raw)) + raw
+    
+>       with pytest.raises(mscs.MSCDecodeError):
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       Failed: DID NOT RAISE <class 'mscs._core.MSCDecodeError'>
+
+tests\test_fase1_juez.py:442: Failed
+_______________ test_h04_ndarray_strict_shape_rejected[\u0661] ________________
+
+bad_shape = '١'
+
+    @pytest.mark.parametrize("bad_shape", ["-1", "+1", " 1 ", "1xx2", "\u0661"])
+    def test_h04_ndarray_strict_shape_rejected(bad_shape: str):
+        pytest.importorskip("numpy")
+        raw = b"\x00\x00\x00\x00"
+        meta = f"float32|{bad_shape}"
+        payload = _HEADER_V2 + core._NDARRAY + _wire_str(meta) + struct.pack("<I", len(raw)) + raw
+    
+>       with pytest.raises(mscs.MSCDecodeError):
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       Failed: DID NOT RAISE <class 'mscs._core.MSCDecodeError'>
+
+tests\test_fase1_juez.py:442: Failed
+__________________ test_h04_tensor_strict_shape_rejected[-1] __________________
+
+bad_shape = '-1'
+
+    @pytest.mark.parametrize("bad_shape", ["-1", "+1", " 1 ", "1xx2", "\u0661"])
+    def test_h04_tensor_strict_shape_rejected(bad_shape: str):
+        pytest.importorskip("torch")
+        raw = b"\x00\x00\x00\x00"
+        meta = f"float32|{bad_shape}|0"
+        payload = _HEADER_V2 + core._TENSOR + _wire_str(meta) + struct.pack("<I", len(raw)) + raw
+    
+>       with pytest.raises(mscs.MSCDecodeError):
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       Failed: DID NOT RAISE <class 'mscs._core.MSCDecodeError'>
+
+tests\test_fase1_juez.py:453: Failed
+__________________ test_h04_tensor_strict_shape_rejected[+1] __________________
+
+bad_shape = '+1'
+
+    @pytest.mark.parametrize("bad_shape", ["-1", "+1", " 1 ", "1xx2", "\u0661"])
+    def test_h04_tensor_strict_shape_rejected(bad_shape: str):
+        pytest.importorskip("torch")
+        raw = b"\x00\x00\x00\x00"
+        meta = f"float32|{bad_shape}|0"
+        payload = _HEADER_V2 + core._TENSOR + _wire_str(meta) + struct.pack("<I", len(raw)) + raw
+    
+>       with pytest.raises(mscs.MSCDecodeError):
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       Failed: DID NOT RAISE <class 'mscs._core.MSCDecodeError'>
+
+tests\test_fase1_juez.py:453: Failed
+_________________ test_h04_tensor_strict_shape_rejected[ 1 ] __________________
+
+bad_shape = ' 1 '
+
+    @pytest.mark.parametrize("bad_shape", ["-1", "+1", " 1 ", "1xx2", "\u0661"])
+    def test_h04_tensor_strict_shape_rejected(bad_shape: str):
+        pytest.importorskip("torch")
+        raw = b"\x00\x00\x00\x00"
+        meta = f"float32|{bad_shape}|0"
+        payload = _HEADER_V2 + core._TENSOR + _wire_str(meta) + struct.pack("<I", len(raw)) + raw
+    
+>       with pytest.raises(mscs.MSCDecodeError):
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       Failed: DID NOT RAISE <class 'mscs._core.MSCDecodeError'>
+
+tests\test_fase1_juez.py:453: Failed
+________________ test_h04_tensor_strict_shape_rejected[\u0661] ________________
+
+bad_shape = '١'
+
+    @pytest.mark.parametrize("bad_shape", ["-1", "+1", " 1 ", "1xx2", "\u0661"])
+    def test_h04_tensor_strict_shape_rejected(bad_shape: str):
+        pytest.importorskip("torch")
+        raw = b"\x00\x00\x00\x00"
+        meta = f"float32|{bad_shape}|0"
+        payload = _HEADER_V2 + core._TENSOR + _wire_str(meta) + struct.pack("<I", len(raw)) + raw
+    
+>       with pytest.raises(mscs.MSCDecodeError):
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       Failed: DID NOT RAISE <class 'mscs._core.MSCDecodeError'>
+
+tests\test_fase1_juez.py:453: Failed
+=========================== short test summary info ===========================
+FAILED tests\test_fase1_juez.py::test_h04_ndarray_meta_pipe_bomb_rejected_low_memory
+FAILED tests\test_fase1_juez.py::test_h04_tensor_meta_pipe_bomb_rejected_low_memory
+FAILED tests\test_fase1_juez.py::test_h04_tensor_meta_fields_and_requires_grad_rejected[float32|1|0|extra]
+FAILED tests\test_fase1_juez.py::test_h04_tensor_meta_fields_and_requires_grad_rejected[float32|1|2]
+FAILED tests\test_fase1_juez.py::test_h04_ndarray_strict_shape_rejected[-1]
+FAILED tests\test_fase1_juez.py::test_h04_ndarray_strict_shape_rejected[+1]
+FAILED tests\test_fase1_juez.py::test_h04_ndarray_strict_shape_rejected[ 1 ]
+FAILED tests\test_fase1_juez.py::test_h04_ndarray_strict_shape_rejected[\u0661]
+FAILED tests\test_fase1_juez.py::test_h04_tensor_strict_shape_rejected[-1] - ...
+FAILED tests\test_fase1_juez.py::test_h04_tensor_strict_shape_rejected[+1] - ...
+FAILED tests\test_fase1_juez.py::test_h04_tensor_strict_shape_rejected[ 1 ]
+FAILED tests\test_fase1_juez.py::test_h04_tensor_strict_shape_rejected[\u0661]
+12 failed, 2 passed, 25 deselected in 4.37s

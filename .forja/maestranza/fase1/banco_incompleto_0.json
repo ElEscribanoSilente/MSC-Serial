@@ -1,0 +1,201 @@
+{
+  "schema_version": 2,
+  "banco_version": "2.3",
+  "modulo": "D:\\msc_serial",
+  "hash_pieza": "439682a424421192",
+  "hash_momento": "tras-copia",
+  "git": {
+    "commit": "9826f7dd793b",
+    "sucios": 4,
+    "ignorados": 18
+  },
+  "banco": "D:\\msc_serial\\.forja\\bancos\\maestranza-33lcqvi3",
+  "modo": "bateria",
+  "so": "nt/win32",
+  "python": "3.13.2",
+  "inicio": "2026-11-30T12:44:36+00:00",
+  "herramientas": {
+    "python": "Python 3.13.2"
+  },
+  "entorno": {
+    "pasadas": [
+      "APPDATA",
+      "COMSPEC",
+      "HOME",
+      "LANG",
+      "LC_ALL",
+      "LOCALAPPDATA",
+      "PATH",
+      "PATHEXT",
+      "PIP_DISABLE_PIP_VERSION_CHECK",
+      "PIP_NO_INPUT",
+      "PYTHONDONTWRITEBYTECODE",
+      "PYTHONHASHSEED",
+      "PYTHONIOENCODING",
+      "PYTHONNOUSERSITE",
+      "PYTHONPATH",
+      "PYTHONSAFEPATH",
+      "SYSTEMROOT",
+      "TEMP",
+      "TERM",
+      "TMP",
+      "TMPDIR"
+    ],
+    "descartadas": [
+      "PYTHONPATH",
+      "PYTHONUTF8"
+    ],
+    "env_pasar": [
+      "APPDATA",
+      "LOCALAPPDATA"
+    ],
+    "canarios": {
+      "banco": "intacto",
+      "temp_sistema": "intacto"
+    }
+  },
+  "degradado": [
+    "sin-venv: dependencias del entorno anfitrión — reproducibilidad perdida"
+  ],
+  "ambito": "src/mscs/_core.py,tests/test_fase1_*.py",
+  "sombras": [],
+  "pasos": [
+    {
+      "paso": "preparar",
+      "estado": "verde",
+      "s": 0.02,
+      "nota": "sin venv (python actual) · copia aislada; pieza sin empaquetado instalado: PYTHONPATH=D:\\msc_serial\\.forja\\bancos\\maestranza-33lcqvi3\\obj\\msc_serial\\src;D:\\msc_serial\\.forja\\bancos\\maestranza-33lcqvi3\\obj\\msc_serial en importar/tests/smoke"
+    },
+    {
+      "paso": "compilar",
+      "estado": "verde",
+      "cmd": [
+        "C:\\Python313\\python.exe",
+        "-P",
+        "-m",
+        "compileall",
+        "-q",
+        "-x",
+        "^D:\\\\msc_serial\\\\\\.forja\\\\bancos\\\\maestranza\\-33lcqvi3\\\\obj\\\\msc_serial[\\\\/](?:.*[\\\\/])?(?:\\.forja|\\.git|\\.mypy_cache|\\.nox|\\.pytest_cache|\\.ruff_cache|\\.tox|\\.venv|__pycache__|_banco|node_modules|venv|[^\\\\/]*\\.egg-info|[^\\\\/]*\\.dist-info)(?:[\\\\/]|$)",
+        "D:\\msc_serial\\.forja\\bancos\\maestranza-33lcqvi3\\obj\\msc_serial\\src\\mscs\\_core.py",
+        "D:\\msc_serial\\.forja\\bancos\\maestranza-33lcqvi3\\obj\\msc_serial\\tests\\test_fase1_juez.py",
+        "D:\\msc_serial\\.forja\\bancos\\maestranza-33lcqvi3\\obj\\msc_serial\\tests\\test_fase1_probador.py"
+      ],
+      "cwd": "D:\\msc_serial\\.forja\\bancos\\maestranza-33lcqvi3",
+      "exit": 0,
+      "s": 0.14,
+      "salida": "",
+      "log": "D:\\msc_serial\\.forja\\bancos\\maestranza-33lcqvi3\\logs\\compilar.log"
+    },
+    {
+      "paso": "importar",
+      "estado": "verde",
+      "cmd": [
+        "C:\\Python313\\python.exe",
+        "-P",
+        "-c",
+        "import importlib\nexigidos = ['mscs']\nopcionales = []\nfor n in exigidos:\n    importlib.import_module(n)\nausentes = []\nfor n in opcionales:\n    try:\n        importlib.import_module(n)\n    except ModuleNotFoundError as e:\n        if e.name not in (n, n.split('.')[0]):\n            raise\n        ausentes.append(n)\nprint('importados:', [n for n in exigidos + opcionales if n not in ausentes])\nif ausentes:\n    print('no instalados (opcionales):', ausentes)\n"
+      ],
+      "cwd": "D:\\msc_serial\\.forja\\bancos\\maestranza-33lcqvi3",
+      "exit": 0,
+      "s": 0.13,
+      "salida": "importados: ['mscs']",
+      "log": "D:\\msc_serial\\.forja\\bancos\\maestranza-33lcqvi3\\logs\\importar.log"
+    },
+    {
+      "paso": "lint",
+      "estado": "no-preparado",
+      "nota": "ruff no disponible — gate obligatorio ausente"
+    },
+    {
+      "paso": "tipos",
+      "estado": "omitido",
+      "nota": "opt-in (--tipos)"
+    },
+    {
+      "paso": "tests",
+      "estado": "no-preparado",
+      "cmd": [
+        "C:\\Python313\\python.exe",
+        "-P",
+        "-m",
+        "pytest",
+        "-q",
+        "--color=no",
+        "-p",
+        "no:cacheprovider",
+        "-o",
+        "addopts=",
+        "--rootdir=D:\\msc_serial\\.forja\\bancos\\maestranza-33lcqvi3\\obj\\msc_serial",
+        "--junitxml=D:\\msc_serial\\.forja\\bancos\\maestranza-33lcqvi3\\tests.xml",
+        "-x",
+        "--basetemp=D:\\msc_serial\\.forja\\bancos\\maestranza-33lcqvi3\\tmp-pytest",
+        "D:\\msc_serial\\.forja\\bancos\\maestranza-33lcqvi3\\obj\\msc_serial"
+      ],
+      "cwd": "D:\\msc_serial\\.forja\\bancos\\maestranza-33lcqvi3",
+      "exit": 1,
+      "s": 0.05,
+      "salida": "C:\\Python313\\python.exe: No module named pytest",
+      "log": "D:\\msc_serial\\.forja\\bancos\\maestranza-33lcqvi3\\logs\\tests.log",
+      "nota": "pytest no disponible en el intérprete"
+    },
+    {
+      "paso": "smoke",
+      "estado": "verde",
+      "cmd": [
+        "powershell",
+        "-NoProfile",
+        "-Command",
+        "python tests/security_audit.py"
+      ],
+      "cwd": "D:\\msc_serial\\.forja\\bancos\\maestranza-33lcqvi3\\obj\\msc_serial",
+      "exit": 0,
+      "s": 0.38,
+      "salida": "======================================================================\n  MSC Serial v2.6.1 — Adversarial Security Audit\n======================================================================\n\n  -- 1. Malformed payloads --\n\n  -- 2. Resource exhaustion --\n\n  -- 3. Reference attacks --\n\n  -- 4. Type confusion --\n\n  -- 5. Object deserialization --\n\n  -- 6. Path deserialization --\n[... 78 líneas en el log ...]\n  [ OK ] malformed datetime string                          MSCDecodeError\n  [ OK ] invalid date month=13 day=32                       MSCDecodeError\n  [ OK ] malformed time string                              MSCDecodeError\n  [ OK ] malformed Decimal string                           MSCDecodeError\n  [ OK ] registry not polluted by loads()                   passed\n  [ OK ] v1.0 payload loads (strict forced False)           passed\n  [ OK ] concurrent register+dumps+loads (20 threads)       passed\n  [ OK ] timedelta v2.2 uses TIMEDELTA2 tag                 passed\n  [ OK ] legacy TIMEDELTA tag still decodes                 passed\n  [ OK ] deque maxlen=-2                                    MSCDecodeError\n  [ OK ] deque maxlen=-1000                                 MSCDecodeError\n  [ OK ] deque maxlen=INT32_MIN                             MSCDecodeError\n  [ OK ] deque maxlen=0, count=100 (CPU waste)              MSCDecodeError\n  [ OK ] deque maxlen=2, count=100 (CPU waste)              MSCDecodeError\n  [ OK ] deque count > MAX_COLLECTION                       MSCDecodeError\n  [ OK ] deque truncated (no maxlen)                        MSCDecodeError\n  [ OK ] deque truncated (no count)                         MSCDecodeError\n  [ OK ] deque truncated items                              MSCDecodeError\n  [ OK ] deque valid roundtrip (maxlen=5, 3 items)          passed\n  [ OK ] dtype U8 blocked (unicode)                         passed\n  [ OK ] dtype U16 blocked                                  passed\n  [ OK ] dtype S8 blocked (string)                          passed\n  [ OK ] dtype S16 blocked                                  passed\n  [ OK ] dtype V8 blocked (void)                            passed\n  [ OK ] dtype <U8 blocked (with byteorder)                 passed\n  [ OK ] dtype >S16 blocked                                 passed\n  [ OK ] dtype v8 blocked (void lowercase)                  passed\n  [ OK ] dtype u8 safe (uint64, not unicode)                passed\n  [ OK ] dtype u2 safe (uint16)                             passed\n  [ OK ] dtype uint8 safe (full name)                       passed\n\n  Total: 82 | OK: 79 | Notes: 3 | Fails: 0 | Bugs: 0\n\n  Security notes (3):\n    - path traversal string: FINDING: Path objects with traversal ARE deserialized — consumer must validate: WindowsPath('../../../../etc/passwd')\n    - path with null byte: INFO: null bytes in paths: MSCSecurityError: Path contiene null bytes — posible ataque de inyección\n    - corrupted byte WITHOUT CRC: BY DESIGN: no CRC = no corruption detection: MSCDecodeError: Tamaño excede límite en <root>: 4,278,190,081 > 10,000,000\n\n  All 79 security checks passed.\n======================================================================",
+      "log": "D:\\msc_serial\\.forja\\bancos\\maestranza-33lcqvi3\\logs\\smoke.log"
+    }
+  ],
+  "veredicto": "incompleto",
+  "primer_rojo": null,
+  "omitidos": [
+    "tipos"
+  ],
+  "duracion_total_s": 31.3,
+  "banco_conservado": true,
+  "logs_borrados": false,
+  "orden": {
+    "id": "mscs-fase1",
+    "sello": "288e960d8b0cb44f0eec19f4c36d0eac710faa76b5e11f81ad6b72a97d1bd558",
+    "extras": []
+  },
+  "ignorar": {
+    "patrones": [
+      ".cache",
+      ".hypothesis",
+      "_criba",
+      ".claude",
+      ".benchmarks",
+      "CLAUDE.md"
+    ],
+    "entradas": 6,
+    "py": 95771
+  },
+  "herramientas_fijadas": {
+    "ruff": "ruff==0.8.6",
+    "pytest": "pytest==9.0.3"
+  },
+  "herramientas_sin_fijar": [],
+  "herramientas_origen": {},
+  "ruedas": null,
+  "carga": {
+    "nucleos": 10,
+    "cpu_maquina_pct": 15.3,
+    "carga_1m": null,
+    "ram_libre_gb": 16.8,
+    "python_vivos": null
+  },
+  "motivo_incompleto": [
+    "lint: no preparado",
+    "tests: no preparado"
+  ]
+}

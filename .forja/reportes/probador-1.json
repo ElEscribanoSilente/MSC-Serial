@@ -1,0 +1,51 @@
+{
+  "archivos_tocados": [
+    "tests/test_fase1_probador.py"
+  ],
+  "baseline": "python -m pytest -q: 447 passed, 1 warning in 14.68s",
+  "bugs_encontrados": [
+    {
+      "descripcion": "En strict=False, _OBJ para una clase no registrada cuyo estado es un _REF directo a una tupla en ventana difiere el parche de fallback['__state__'] sin marcar `fallback` en _pending_objs; como resultado _ENUM no detecta la dependencia pendiente e invoca _missing_ con {'__class__': ..., '__state__': None} en vez de fallar cerrado con MSCDecodeError.",
+      "evidencia": "6 parametrizaciones (loads/load/load_compressed x v1/v2) fallaron con Failed: DID NOT RAISE <class 'mscs._core.MSCDecodeError'> en src/mscs/_core.py:1354-1364 y 1595-1608.",
+      "test": "tests/test_fase1_probador.py::test_p1_enum_missing_with_unregistered_direct_pending_obj_strict_false"
+    },
+    {
+      "descripcion": "_SIMPLE_SET_SCALARS incluye `Path`, pero `Path(...)` instancia `WindowsPath`/`PosixPath` y `_encode_set_items` verifica `type(x) in _SIMPLE_SET_SCALARS` (tipo exacto), por lo que sets/frozensets que contienen objetos Path omiten la ordenación determinista y producen bytes distintos según el orden de inserción.",
+      "evidencia": "AssertionError: assert 3 == 1 al comparar dumps de set con 60 Path en 3 órdenes de inserción (src/mscs/_core.py:484-487 y 545).",
+      "test": "tests/test_fase1_probador.py::test_p4_mixed_scalar_sets_with_path_deterministic_bytes"
+    },
+    {
+      "descripcion": "_validate_hmac_key acepta explícitamente `memoryview`, pero dumps() y loads() pasan `hmac_key` sin convertir a `hmac.new(hmac_key, ...)` y en Python 3.13 `hmac.HMAC.__init__` rechaza `memoryview` con `TypeError: key: expected bytes or bytearray, but got 'memoryview'`.",
+      "evidencia": "TypeError: key: expected bytes or bytearray, but got 'memoryview' en src/mscs/_core.py:1768 (y equivalente en línea 1864).",
+      "test": "tests/test_fase1_probador.py::test_p5_hmac_key_memoryview_accepted_in_dumps_and_loads"
+    }
+  ],
+  "cobertura_de_riesgo": [
+    "No se probó con Python < 3.13 ni en POSIX (solo CPython 3.13.2 en Windows; allí PosixPath reemplaza a WindowsPath con el mismo fallo de tipo exacto).",
+    "El caso de datetime/time > 65535 bytes se verificó mediante subclases que sobrescriben isoformat() porque datetime.isoformat() estándar no embebe tzname()."
+  ],
+  "comandos_ejecutados": [
+    {
+      "comando": "python -m ruff check --isolated --select E9,F,B,PLE tests/test_fase1_probador.py",
+      "resultado": "pass",
+      "resumen": "All checks passed! (exit 0)"
+    },
+    {
+      "comando": "python -m pytest tests/test_fase1_probador.py -q --tb=line",
+      "resultado": "fallo_esperado",
+      "resumen": "99 passed, 8 failed: los 8 fallos corresponden a 3 bugs reales reproducidos por sus tests ancla en src/mscs/_core.py"
+    },
+    {
+      "comando": "python -m pytest -q --tb=no",
+      "resultado": "fallo_esperado",
+      "resumen": "546 passed (447 preexistentes + 99 nuevos), 8 failed (anclas de los 3 bugs en tests/test_fase1_probador.py)"
+    }
+  ],
+  "dudas": [],
+  "estado": "completado",
+  "schema_version": 1,
+  "supuestos": [
+    "Se asume que `memoryview` debe funcionar en dumps/loads/dump/load/dump_compressed/load_compressed tal como declara _validate_hmac_key.",
+    "Se asume que los sets mixtos con Path deben ser tan deterministas como el resto de escalares listados en _SIMPLE_SET_SCALARS."
+  ]
+}

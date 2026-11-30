@@ -1,0 +1,91 @@
+FFFF                                                                     [100%]
+================================== FAILURES ===================================
+______________ test_h01_guarded_slots_setattr_never_sees_pending ______________
+
+    def test_h01_guarded_slots_setattr_never_sees_pending():
+        mscs.register(_GuardedSlots)
+        _GuardedSlots.seen_types.clear()
+    
+        g = _GuardedSlots()
+        t = (g,)
+        object.__setattr__(g, "items", [t])
+    
+        restored = mscs.loads(mscs.dumps(t))
+    
+>       assert core._Pending not in _GuardedSlots.seen_types, (
+            f"H01: __setattr__ observó _Pending: {_GuardedSlots.seen_types}"
+        )
+E       AssertionError: H01: __setattr__ observó _Pending: [<class 'mscs._core._Pending'>]
+E       assert <class 'mscs._core._Pending'> not in [<class 'mscs._core._Pending'>]
+E        +  where <class 'mscs._core._Pending'> = core._Pending
+E        +  and   [<class 'mscs._core._Pending'>] = _GuardedSlots.seen_types
+
+tests\test_fase1_juez.py:195: AssertionError
+____________ test_h01_dataclass_property_setter_never_sees_pending ____________
+
+    def test_h01_dataclass_property_setter_never_sees_pending():
+        mscs.register(_PropDataclass)
+        _PropDataclass.seen_types.clear()
+    
+        obj = _PropDataclass(())
+        t = (obj,)
+        obj._items = [t]
+    
+        restored = mscs.loads(mscs.dumps(t))
+    
+>       assert core._Pending not in _PropDataclass.seen_types, (
+            f"H01: @property.setter observó _Pending: {_PropDataclass.seen_types}"
+        )
+E       AssertionError: H01: @property.setter observó _Pending: [<class 'mscs._core._Pending'>]
+E       assert <class 'mscs._core._Pending'> not in [<class 'mscs._core._Pending'>]
+E        +  where <class 'mscs._core._Pending'> = core._Pending
+E        +  and   [<class 'mscs._core._Pending'>] = _PropDataclass.seen_types
+
+tests\test_fase1_juez.py:217: AssertionError
+______________ test_h01_setstate_with_pending_cycle_fails_closed ______________
+
+    def test_h01_setstate_with_pending_cycle_fails_closed():
+        mscs.register(_Box)
+        mscs.register(_Reader)
+        _Reader.saw_pending = False
+        _Reader.setstate_calls = 0
+    
+        box = _Box([])
+        reader = _Reader(box)
+        t2 = (box, reader)
+        box.items.append(t2)
+    
+        payload = mscs.dumps(t2)
+>       with pytest.raises(mscs.MSCDecodeError):
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       Failed: DID NOT RAISE <class 'mscs._core.MSCDecodeError'>
+
+tests\test_fase1_juez.py:241: Failed
+__________ test_h01_enum_missing_never_invoked_on_pending_container ___________
+
+    def test_h01_enum_missing_never_invoked_on_pending_container():
+        mscs.register(_ProbeEnum)
+        _MISSING_CALLS.clear()
+    
+        payload = (
+            _HEADER_V2
+            + core._TUPLE
+            + struct.pack("<I", 1)
+            + core._ENUM
+            + _wire_str(core._class_key(_ProbeEnum))
+            + core._LIST
+            + struct.pack("<I", 1)
+            + _wire_ref(0)
+        )
+    
+>       with pytest.raises(mscs.MSCDecodeError):
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       Failed: DID NOT RAISE <class 'mscs._core.MSCDecodeError'>
+
+tests\test_fase1_juez.py:263: Failed
+=========================== short test summary info ===========================
+FAILED tests\test_fase1_juez.py::test_h01_guarded_slots_setattr_never_sees_pending
+FAILED tests\test_fase1_juez.py::test_h01_dataclass_property_setter_never_sees_pending
+FAILED tests\test_fase1_juez.py::test_h01_setstate_with_pending_cycle_fails_closed
+FAILED tests\test_fase1_juez.py::test_h01_enum_missing_never_invoked_on_pending_container
+4 failed, 35 deselected in 3.89s

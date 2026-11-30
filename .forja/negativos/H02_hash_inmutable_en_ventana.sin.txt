@@ -1,0 +1,100 @@
+FFF                                                                      [100%]
+================================== FAILURES ===================================
+_____ test_h02_deferred_frozen_key_in_hash_container_rejected[frozenset] ______
+
+container_tag = 'frozenset'
+
+    @pytest.mark.parametrize("container_tag", ["frozenset", "set", "dict"])
+    def test_h02_deferred_frozen_key_in_hash_container_rejected(container_tag: str):
+        mscs.register(_FrozenKey)
+    
+        obj_bytes = (
+            core._OBJ
+            + _wire_str(core._class_key(_FrozenKey))
+            + core._DICT
+            + struct.pack("<I", 1)
+            + _wire_str("x")
+            + _wire_ref(0)
+        )
+    
+        if container_tag == "frozenset":
+            container_bytes = core._FROZENSET + struct.pack("<I", 1) + obj_bytes
+        elif container_tag == "set":
+            container_bytes = core._SET + struct.pack("<I", 1) + obj_bytes
+        else:
+            container_bytes = core._DICT + struct.pack("<I", 1) + obj_bytes + _wire_int(1)
+    
+        payload = _HEADER_V2 + core._TUPLE + struct.pack("<I", 1) + container_bytes
+    
+>       with pytest.raises(mscs.MSCDecodeError):
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       Failed: DID NOT RAISE <class 'mscs._core.MSCDecodeError'>
+
+tests\test_fase1_juez.py:296: Failed
+________ test_h02_deferred_frozen_key_in_hash_container_rejected[set] _________
+
+container_tag = 'set'
+
+    @pytest.mark.parametrize("container_tag", ["frozenset", "set", "dict"])
+    def test_h02_deferred_frozen_key_in_hash_container_rejected(container_tag: str):
+        mscs.register(_FrozenKey)
+    
+        obj_bytes = (
+            core._OBJ
+            + _wire_str(core._class_key(_FrozenKey))
+            + core._DICT
+            + struct.pack("<I", 1)
+            + _wire_str("x")
+            + _wire_ref(0)
+        )
+    
+        if container_tag == "frozenset":
+            container_bytes = core._FROZENSET + struct.pack("<I", 1) + obj_bytes
+        elif container_tag == "set":
+            container_bytes = core._SET + struct.pack("<I", 1) + obj_bytes
+        else:
+            container_bytes = core._DICT + struct.pack("<I", 1) + obj_bytes + _wire_int(1)
+    
+        payload = _HEADER_V2 + core._TUPLE + struct.pack("<I", 1) + container_bytes
+    
+>       with pytest.raises(mscs.MSCDecodeError):
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       Failed: DID NOT RAISE <class 'mscs._core.MSCDecodeError'>
+
+tests\test_fase1_juez.py:296: Failed
+________ test_h02_deferred_frozen_key_in_hash_container_rejected[dict] ________
+
+container_tag = 'dict'
+
+    @pytest.mark.parametrize("container_tag", ["frozenset", "set", "dict"])
+    def test_h02_deferred_frozen_key_in_hash_container_rejected(container_tag: str):
+        mscs.register(_FrozenKey)
+    
+        obj_bytes = (
+            core._OBJ
+            + _wire_str(core._class_key(_FrozenKey))
+            + core._DICT
+            + struct.pack("<I", 1)
+            + _wire_str("x")
+            + _wire_ref(0)
+        )
+    
+        if container_tag == "frozenset":
+            container_bytes = core._FROZENSET + struct.pack("<I", 1) + obj_bytes
+        elif container_tag == "set":
+            container_bytes = core._SET + struct.pack("<I", 1) + obj_bytes
+        else:
+            container_bytes = core._DICT + struct.pack("<I", 1) + obj_bytes + _wire_int(1)
+    
+        payload = _HEADER_V2 + core._TUPLE + struct.pack("<I", 1) + container_bytes
+    
+>       with pytest.raises(mscs.MSCDecodeError):
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       Failed: DID NOT RAISE <class 'mscs._core.MSCDecodeError'>
+
+tests\test_fase1_juez.py:296: Failed
+=========================== short test summary info ===========================
+FAILED tests\test_fase1_juez.py::test_h02_deferred_frozen_key_in_hash_container_rejected[frozenset]
+FAILED tests\test_fase1_juez.py::test_h02_deferred_frozen_key_in_hash_container_rejected[set]
+FAILED tests\test_fase1_juez.py::test_h02_deferred_frozen_key_in_hash_container_rejected[dict]
+3 failed, 36 deselected in 4.17s

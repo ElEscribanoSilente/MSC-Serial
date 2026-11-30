@@ -1,0 +1,66 @@
+{
+  "artefactos": {
+    "alcance_verificacion.json": "670088607175d528740ea853e29b3313e0f7a889635db4cd6820f96f4638cd24",
+    "cambio.patch": "384c0cfd08ff1b5073375ed42b28706a0456ede88ae939c658003ddea9c45bec",
+    "congelado.json": "e9fbc5b06cbe657ba47484ef2ec809a60341eca99e8de52a94e71fa689b7d8bd",
+    "gates/comparacion.json": "2ebecaa2698f263f17249c141c441410054280a1cd4de1ee1cb4943ee3dfa09f",
+    "gates/final.json": "8c28afae916cf6e97809a7a1e66e135818a92ad906472a2e37bf7fc509feceb1",
+    "negativo.json": "a5a822e60ecd343aa16a59b461152e8dd56087db5fa0ea8c0c9caa920667a739",
+    "oraculo.json": "af3f870ca58f0055b86974ccea269e861186c2299543ada61e70199b76a34c46"
+  },
+  "cerrado_utc": "2026-11-30T13:01:44Z",
+  "ciclo": "fase-1-seguridad",
+  "definicion_de_hecho": [
+    {
+      "estado": "mecanico",
+      "item": "gates reejecutados sobre el árbol final y comparados con la línea base"
+    },
+    {
+      "estado": "mecanico",
+      "item": "cambios preexistentes preservados y diff dentro de alcance"
+    },
+    {
+      "estado": "mecanico",
+      "item": "ningún test, warning o excepción debilitado"
+    },
+    {
+      "estado": "mecanico",
+      "item": "fuerza del oráculo (G3.5)"
+    },
+    {
+      "estado": "declaracion_del_director",
+      "item": "trampas al evaluador: no buscadas"
+    },
+    {
+      "estado": "mecanico",
+      "item": "G4 revisión contextual independiente sobre el árbol final"
+    },
+    {
+      "estado": "declaracion_del_director",
+      "item": "criterios de aceptación del plan ejecutados"
+    },
+    {
+      "estado": "declaracion_del_director",
+      "item": "sin instalaciones, red, Git ni instrucciones persistentes alterados sin autorización"
+    },
+    {
+      "estado": "declaracion_del_director",
+      "item": "si hubo bug no trivial, existe test ancla o se documenta por qué no"
+    },
+    {
+      "estado": "declaracion_del_director",
+      "item": ".forja/progress.json actualizado, sin secretos y sin nada en vuelo"
+    }
+  ],
+  "dispensas": [],
+  "huella_arbol": "56e0e5fa2dd8c3348663",
+  "motivos": [
+    "dos reportes declaran haber escrito src/mscs/_core.py",
+    "trampas al evaluador: no buscadas — skill contraste no instalada en legado-skills; integridad auditada con forja_oraculo.py y 7 pruebas negativas G3.5"
+  ],
+  "revisiones": 1,
+  "riesgo": "R3",
+  "schema_version": 2,
+  "veredicto": "COMPLETA",
+  "veredicto_maximo": "COMPLETA"
+}

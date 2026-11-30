@@ -1,0 +1,47 @@
+{
+  "archivos_tocados": [
+    "tests/test_fase1_juez.py"
+  ],
+  "baseline": "pre-implementación Fase 1 en src/mscs/_core.py: 37 tests nuevos fallan como fallo_esperado y 2 casos preexistentes ('1xx2') pasan; tras implementación Fase 1 y ajuste de max_hash_work en H-03(d): 39 passed",
+  "bugs_encontrados": [],
+  "cobertura_de_riesgo": [
+    "H01_pending_no_escapa: cubierto por test_h01_guarded_slots_setattr_never_sees_pending, test_h01_dataclass_property_setter_never_sees_pending, test_h01_setstate_with_pending_cycle_fails_closed y test_h01_enum_missing_never_invoked_on_pending_container",
+    "H02_hash_inmutable_en_ventana: cubierto por test_h02_deferred_frozen_key_in_hash_container_rejected (frozenset, set y dict)",
+    "H03_encoder_id_y_set_sin_repr: cubierto por test_h03_encoder_retains_strong_refs_for_dynamic_iterables, test_h03_large_int_in_set_and_frozenset_roundtrip, test_h03_simple_scalar_sets_deterministic_bytes, test_h03_shared_deep_tuple_and_norepr_object_in_set y test_h03_oversized_decimal_raises_encode_error",
+    "H04_meta_split_y_shape_estricto: cubierto por test_h04_ndarray_meta_pipe_bomb_rejected_low_memory, test_h04_tensor_meta_pipe_bomb_rejected_low_memory, test_h04_tensor_meta_fields_and_requires_grad_rejected, test_h04_ndarray_strict_shape_rejected y test_h04_tensor_strict_shape_rejected",
+    "H05_cascada_iterativa_sin_recursion_error: cubierto por test_h05_iterative_cascade_1500_pending_tuples y test_h05_iterative_pending_subgraph_check_in_obj_setstate",
+    "H06_validacion_parametros_api: cubierto por test_h06_load_and_load_compressed_reject_negative_max_size_without_reading, test_h06_non_negative_strict_int_params_rejected y test_h06_hmac_key_type_rejected_in_dumps_and_loads_including_v1",
+    "H07_dict_clobber_y_obj_claves_str: cubierto por test_h07_dict_duplicate_key_pending_does_not_clobber_later_value y test_h07_obj_rejects_non_str_keys_and_non_dict_state"
+  ],
+  "comandos_ejecutados": [
+    {
+      "comando": "python -m ruff check --isolated --select E9,F,B,PLE tests/test_fase1_juez.py",
+      "resultado": "pass",
+      "resumen": "All checks passed! (antes y después del ajuste en H-03)"
+    },
+    {
+      "comando": "python -m pytest tests/test_fase1_juez.py --tb=no -q",
+      "resultado": "fallo_esperado",
+      "resumen": "Línea base pre-Fase 1: 37 failed, 2 passed in 17.29s"
+    },
+    {
+      "comando": "python -m pytest tests/test_fase1_juez.py -q",
+      "resultado": "pass",
+      "resumen": "39 passed in 3.57s tras el ajuste max_hash_work=2_000_000 en test_h03_shared_deep_tuple_and_norepr_object_in_set"
+    }
+  ],
+  "dudas": [
+    "En H-03(e), PRERREGISTRO.md menciona también datetime/time > 65.535 bytes además de Decimal, pero el contrato solo exige Decimal('1' * 66000); no se añadió caso sintético de datetime/time con tzinfo > 65.535 bytes",
+    "En H-07(b), el contrato especifica clase normal y clase híbrida; PRERREGISTRO.md menciona también __slots__ y dataclass en la misma familia de ramas sin __setstate__"
+  ],
+  "estado": "completado",
+  "schema_version": 1,
+  "seguimiento": [
+    "fase1-juez-2 (tests/test_fase1_juez.py:360): Se actualizó mscs.loads(data_shared) a mscs.loads(data_shared, max_hash_work=2_000_000) porque la tupla compartida de profundidad 18 expande a 1_048_575 nodos (> MAX_HASH_WORK=1_000_000 por defecto); ruff pass y pytest 39 passed in 3.57s"
+  ],
+  "supuestos": [
+    "Los dataclasses sin __getstate__ serializan y restauran sus campos vía dataclasses.fields + setattr para que @property.setter en H-01(b) se invoque al decodificar",
+    "En H-05, una cadena de 1500 listas por _REF que termina en _REF(0) dentro de un _OBJ con __setstate__ falla cerrado con mscs.MSCDecodeError sin RecursionError y sin invocar __setstate__ con _Pending",
+    "En H-06(b), dump_compressed puede requerir 1 o 2 argumentos posicionales (obj o obj+fp) y se adapta según inspect.signature(fn) en tiempo de ejecución"
+  ]
+}

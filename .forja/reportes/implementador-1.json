@@ -1,0 +1,47 @@
+{
+  "archivos_tocados": [
+    "src/mscs/_core.py"
+  ],
+  "baseline_preservado": true,
+  "comandos_ejecutados": [
+    {
+      "comando": "python -m ruff check --isolated --select E9,F,B,PLE src/mscs/_core.py",
+      "resultado": "pass",
+      "resumen": "All checks passed! (B007 y F541 resueltos; 2053 líneas CRLF preservadas)"
+    },
+    {
+      "comando": "python -m pytest tests/test_fase1_juez.py -k \"h01 or h02 or h05 or h07\" -q",
+      "resultado": "pass",
+      "resumen": "12 passed, 27 deselected in 4.06s (todos los criterios H-01, H-02, H-05 y H-07 en verde)"
+    },
+    {
+      "comando": "python -m pytest tests/test_mscs.py tests/test_audit_repairs.py tests/test_security_invariants.py tests/test_enum_diagnostics.py -q",
+      "resultado": "pass",
+      "resumen": "390 passed in 5.65s"
+    },
+    {
+      "comando": "python -m pytest tests/test_fuzz.py -q",
+      "resultado": "pass",
+      "resumen": "18 passed, 1 warning in 14.10s"
+    },
+    {
+      "comando": "python tests/security_audit.py",
+      "resultado": "pass",
+      "resumen": "Total: 82 | OK: 79 | Notes: 3 | Fails: 0 | Bugs: 0"
+    },
+    {
+      "comando": "python scripts/check_release.py --tag v2.6.1",
+      "resultado": "pass",
+      "resumen": "Release metadata OK: 2.6.1"
+    }
+  ],
+  "decisiones": [
+    "Separación de contadores _pending_objs (incluye asignaciones directas y profundas) y _pending_deep_objs (solo atributos contenedor diferidos): mantiene HolderNode.__setstate__ funcional cuando un hijo tiene un atributo _Pending directo y bloquea __setstate__ antes de ejecutarse cuando recibe un objeto con atributos contenedor pendientes.",
+    "Atajo O(1) en _contains_pending y _collect_pending_refs mediante self._saw_pending: evita recorrer grafos profundos en _FROZENSET/_SET/_DICT/_ENUM cuando no se ha emitido ningún _Pending en la decodificación actual.",
+    "Uso de object.__getattribute__ en _iter_subgraph_children para leer __dict__ y slots declarados sin disparar __getattribute__ personalizado."
+  ],
+  "dudas": [],
+  "estado": "completado",
+  "riesgos": [],
+  "schema_version": 1
+}
