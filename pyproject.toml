@@ -50,7 +50,7 @@ Changelog = "https://github.com/ElEscribanoSilente/MSC-Serial/blob/main/CHANGELO
 
 [tool.hatch.build.targets.sdist]
 exclude = ["RELEASING.md", "/.forja/", "/_criba/", "/.claude/", "/.codex/", "/.agents/", "/.benchmarks/", "/.cache/"]
-include = ["/src/mscs/", "/tests/", "/README.md", "/CHANGELOG.md", "/LICENSE", "/pyproject.toml", "/SECURITY.md", "/.gitignore", "/scripts/"]
+include = ["/src/mscs/", "/tests/", "/README.md", "/CHANGELOG.md", "/LICENSE", "/pyproject.toml", "/SECURITY.md", "/.gitignore", "/scripts/", "/.github/workflows/"]
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/mscs"]

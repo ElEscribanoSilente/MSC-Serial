@@ -90,6 +90,9 @@ def main():
     for folder in ("tests", "scripts"):
         for path in (ROOT / folder).rglob("*.py"):
             public[path.relative_to(ROOT).as_posix()] = path.read_bytes()
+    # La suite lee los workflows: sin ellos los tests del sdist fallan.
+    for path in (ROOT / ".github/workflows").glob("*.yml"):
+        public[path.relative_to(ROOT).as_posix()] = path.read_bytes()
     public.update({name: (ROOT / name).read_bytes() for name in docs})
     with tarfile.open(args.dist / sdist_name, "r:gz") as archive:
         prefix = "mscs-" + version + "/"

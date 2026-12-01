@@ -83,7 +83,7 @@ corruption; CRC is not authentication and cannot be combined with `hmac_key`.
 | `strict` | `True` | Reject unregistered classes; `False` returns fallback data for them. |
 | `max_size` | 512 MiB | Maximum encoded message size, including framing. |
 | `max_depth` | 256 | Maximum nesting depth; also available on encoding. |
-| `max_hash_work` | 1,000,000 | Cumulative expanded builtin hash work for keys, set items and Enum values. |
+| `max_hash_work` | 1,000,000 | Cumulative expanded builtin hash work for keys, set items and Enum values; also bounds reference scans in graphs with tuple cycles. |
 
 Use per-call options; rebinding exported `MAX_*` constants does not change the
 decoder defaults. Python object overhead can make memory usage substantially
@@ -150,7 +150,17 @@ Catch `MSCError` for library errors, or its subclasses `MSCEncodeError`,
   builtin containers/scalars (`list`, `dict`, `set`, `frozenset`, `deque`,
   `int`, `float`, `complex`, `str`, `bytes`, `bytearray`) now preserve their
   exact registered class identity; unregistered subclasses continue to
-  serialize as their base wire types.
+  serialize as their base wire types. Subclasses of value types (`Decimal`,
+  `datetime`, `date`, `time`, `timedelta`, `UUID`, `Path`, arrays, tensors) and
+  builtin subclasses that are dataclasses or define `__getstate__` /
+  `__setstate__` also keep their base wire type, as in 2.6: items and values are
+  preserved, the subtype and its extra attributes are not.
+- Upgrade readers before writers: 2.6 readers reject a registered `NamedTuple`
+  written by 2.7 and load other registered builtin subclasses as empty
+  containers or zero/empty scalars without raising an error. Messages written
+  by 2.6 load with the same result, except some graphs that cycle through a
+  tuple, where hooks may run later or decoding may raise `MSCDecodeError`
+  instead of running them on incomplete data; see the changelog.
 - `datetime` and `time` values with `fold=1` or `ZoneInfo` timezones encode
   additive metadata (`|fold=1`, `|tz=<key>`) that requires 2.7+ readers;
   values with `fold=0` and without `ZoneInfo` remain wire-identical to 2.6.
