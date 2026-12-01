@@ -36,7 +36,7 @@ All notable changes to MSCS are documented here.
 - **Hardened CI/CD and installed-package smoke checks** — add a `quality` job in `.github/workflows/ci.yml` running `ruff check src tests scripts` and `mypy --strict --ignore-missing-imports src`, enforce `pytest -W error -q` in `tests` and `optional`, install editable package with `--no-deps` and verify pinned `numpy==1.20.0`/`torch==2.8.0` versions at runtime, enable `attestations: true` and `gh release upload --clobber` in `.github/workflows/release.yml`, and exercise isolated `Registry` + streaming `dump()`/`inspect()` in `scripts/smoke_installed.py`.
 
 ### Tests
-- Suite grows from 408 to 679 regression, adversarial, and property cases (271 added across `test_fase1_juez.py`, `test_fase1_probador.py`, `test_fase2_juez.py`, `test_fase2_probador.py`, `test_fase3_juez.py`, `test_fase3_probador.py`, and `test_hotfix_ci_py39.py`), passing with zero warnings under `pytest -W error` alongside 80 OK, 2 informational notes, 0 failures in `tests/security_audit.py`.
+- Suite grows from 408 to 682 regression, adversarial, and property cases (274 added across `test_fase1_juez.py`, `test_fase1_probador.py`, `test_fase2_juez.py`, `test_fase2_probador.py`, `test_fase3_juez.py`, `test_fase3_probador.py`, `test_hotfix_ci_py39.py`, and `test_hotfix_py3913_str_digits.py`), passing with zero warnings under `pytest -W error` alongside 80 OK, 2 informational notes, 0 failures in `tests/security_audit.py`.
 
 ## [2.6.1] - 2026-09-13
 

@@ -2101,15 +2101,21 @@ class TestNdarrayShapeLimit:
         # depender de sys.int_max_str_digits (mutable global, ausente en
         # Python <3.11). Desactivamos esa mitigación del intérprete para
         # probar el cap de mscs, no el de CPython.
-        old = sys.get_int_max_str_digits()
+        old = (
+            sys.get_int_max_str_digits()
+            if hasattr(sys, "get_int_max_str_digits")
+            else None
+        )
         try:
-            sys.set_int_max_str_digits(0)
+            if hasattr(sys, "set_int_max_str_digits"):
+                sys.set_int_max_str_digits(0)
             meta = "uint8|" + "9" * 10000
             blob = self._forge_ndarray(meta)
             with pytest.raises(mscs.MSCDecodeError, match="d[íi]gitos"):
                 mscs.loads(blob)
         finally:
-            sys.set_int_max_str_digits(old)
+            if old is not None and hasattr(sys, "set_int_max_str_digits"):
+                sys.set_int_max_str_digits(old)
 
     def test_normal_ndarray_still_works(self):
         arr = np.arange(24, dtype='float32').reshape(2, 3, 4)
