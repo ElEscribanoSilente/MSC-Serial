@@ -474,7 +474,9 @@ def test_generator_detects_a_leak(monkeypatch):
     # Control: si los trabajos tardíos se ejecutan en el acto, el fuzzer lo ve
     # tanto en el valor como a través de self.
     global current_seed
-    monkeypatch.setattr(c._Decoder, "_queue_late", lambda self, owner, job: job())
+    monkeypatch.setattr(
+        c._Decoder, "_queue_late", lambda self, owner, job, inert=False: job()
+    )
     leaks.clear()
     for current_seed in range(6000):
         try:

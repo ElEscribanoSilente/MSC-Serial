@@ -845,7 +845,8 @@ class TestHooksWithSideEffects:
         assert result in result.t[1] and result.t[0][0] is result.t
 
     def test_reg_d_clave_por_identidad_con_trabajos_propios(self) -> None:
-        # Hash de object: no depende del estado, nunca se rechaza.
+        # Hash de object: no depende del estado, nunca se rechaza. La primera clave
+        # alcanza la tupla a medias y pospone también el par siguiente.
         class Own:
             __slots__ = ("d",)
 
@@ -855,17 +856,97 @@ class TestHooksWithSideEffects:
         reg = mscs.Registry()
         reg.register(Own)
         reg.register(_Owner)
-        own = Own()
+        own, waiting = Own(), _Owner(7)
         loop: List[Any] = []
         root = (loop, own)
         loop.append(root)
-        object.__setattr__(own, "d", {_coord_owner(): root, own: 2})
+        waiting.t = root
+        object.__setattr__(own, "d", {waiting: 1, own: 2})
         result = mscs.loads(mscs.dumps(root, registry=reg), registry=reg)
-        assert result[1] in result[1].d and result[1].d[result[1]] == 2
+        assert list(result[1].d.values()) == [1, 2]
+        assert all(k in result[1].d for k in result[1].d)
 
 
-def _coord_owner() -> _Owner:
-    return _Owner(7)
+class _AccSlots:
+    __slots__ = ("items", "count")
+
+    def __setattr__(self, key: str, value: Any) -> None:
+        object.__setattr__(self, key, value)
+        if key == "items":
+            object.__setattr__(self, "count", 0)
+
+
+@dataclass
+class _AccProps:
+    items: Any = None
+    count: Any = 0
+
+
+def _props_items(self: Any, value: Any) -> None:
+    self.__dict__.update(_items=value, _count=0)
+
+
+_AccProps.items = property(  # type: ignore[assignment]
+    lambda self: self.__dict__["_items"], _props_items
+)
+_AccProps.count = property(  # type: ignore[assignment]
+    lambda self: self.__dict__["_count"],
+    lambda self, value: self.__dict__.update(_count=value),
+)
+
+
+@dataclass
+class _Gauge:
+    """value se recorta contra max, un campo plano anterior."""
+
+    log: Any = None
+    max: Any = None
+    value: Any = None
+
+
+def _gauge_value(self: Any, value: Any) -> None:
+    self.__dict__["_value"] = min(value, self.max)
+
+
+_Gauge.value = property(  # type: ignore[assignment]
+    lambda self: self.__dict__["_value"], _gauge_value
+)
+
+
+class TestAttributeOrderWithinObject:
+    """Orden de escritura dentro de un objeto que alcanza la tupla a medias."""
+
+    @staticmethod
+    def _load(obj: Any, reach: List[Any], cls: type) -> Any:
+        root = (obj,)
+        reach.append(root)
+        reg = mscs.Registry()
+        reg.register(cls)
+        result = mscs.loads(mscs.dumps(root, registry=reg), registry=reg)
+        return result, result[0]
+
+    def test_reg_d_setter_tras_setter_pospuesto_en_slots(self) -> None:
+        obj: Any = _AccSlots.__new__(_AccSlots)
+        items: List[Any] = []
+        object.__setattr__(obj, "items", items)
+        object.__setattr__(obj, "count", 7)
+        root, loaded = self._load(obj, items, _AccSlots)
+        assert loaded.items[0] is root and loaded.count == 7
+
+    def test_reg_d_setter_tras_setter_pospuesto_en_properties(self) -> None:
+        obj: Any = _AccProps.__new__(_AccProps)
+        items: List[Any] = []
+        obj.__dict__.update(_items=items, _count=7)
+        root, loaded = self._load(obj, items, _AccProps)
+        assert loaded.items[0] is root and loaded.count == 7
+
+    def test_reg_d_hoja_tras_escritura_inerte_pospuesta(self) -> None:
+        # Solo log espera: max se escribe ya, y el setter de value lo ve.
+        obj: Any = _Gauge.__new__(_Gauge)
+        log: List[Any] = []
+        obj.__dict__.update(log=log, max=10, _value=99)
+        root, loaded = self._load(obj, log, _Gauge)
+        assert loaded.log[0] is root and (loaded.max, loaded.value) == (10, 10)
 
 
 # ---------------------------------------------------------------------------
@@ -979,6 +1060,30 @@ class TestPendingScanIsBounded:
         small = self._visits(_GuardedNode, 200)
         large = self._visits(_GuardedNode, 800)
         assert large <= small * 6
+
+    def test_reg_e_slots_sin_asignar_se_cobran(self) -> None:
+        # Leer un slot vacío cuesta como visitar un hijo: sin cobrarlo, el rastreo
+        # de frozenset costaba segundos dentro del presupuesto.
+        class Wide:
+            __slots__ = ("a", "b", "c", "d", "e", "f", "g", "h")
+
+        reg = mscs.Registry()
+        reg.register(Wide)
+        reg.register(_Owner)
+        loop: List[Any] = []
+        tail: List[Any] = []
+        root = (loop, tail)
+        loop.append(root)
+        hub: List[Any] = [Wide() for _ in range(50)] + [tail]
+        tail.append(hub)
+        for n in range(10):
+            owner = _Owner(n)
+            owner.d = hub
+            tail.append(frozenset({owner}))
+        blob = mscs.dumps(root, registry=reg)
+        assert len(mscs.loads(blob, registry=reg)[1]) == 11
+        with pytest.raises(mscs.MSCDecodeError, match="max_hash_work"):
+            mscs.loads(blob, registry=reg, max_hash_work=700)
 
     def test_reg_e_copy_confiable_no_tiene_presupuesto(self) -> None:
         reg = mscs.Registry()

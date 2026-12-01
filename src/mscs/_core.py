@@ -1307,7 +1307,8 @@ class _Decoder:
     __slots__ = ('buf', 'depth', 'refs', 'strict', 'path', '_fixups',
                  '_open_windows', 'max_depth', '_hash_remaining', '_hash_costs',
                  '_pending_objs', '_resolve_queue', '_resolving', '_saw_pending',
-                 '_dirty', '_late', '_late_objs', '_open', '_open_objs', '_clean',
+                 '_dirty', '_late', '_late_objs', '_late_hooks', '_open',
+                 '_open_objs', '_clean',
                  '_scan_remaining',
                  '_slot_cache', 'registry')
 
@@ -1334,6 +1335,7 @@ class _Decoder:
         self._dirty = False
         self._late: deque[Tuple[Any, Callable[[], None]]] = deque()
         self._late_objs: Dict[int, int] = {}     # id -> trabajos sin ejecutar
+        self._late_hooks: Set[int] = set()       # de ellos, con código de usuario
         self._open: List[int] = []               # contenedores que se están llenando
         self._open_objs = 0                      # de ellos, objetos registrados
         # id -> objeto con todo su subgrafo completo y limpio. El decoder no vuelve a
@@ -1564,11 +1566,15 @@ class _Decoder:
             self._resolving = False
         self._settle()
 
-    def _queue_late(self, owner: Any, job: Callable[[], None]) -> None:
-        """Pospone job (código de usuario sobre owner) hasta _settle(). Mientras
-        tanto owner está incompleto: todo lo que pueda verlo se pospone también,
-        detrás, así que el orden relativo se conserva."""
+    def _queue_late(
+        self, owner: Any, job: Callable[[], None], *, inert: bool = False
+    ) -> None:
+        """Pospone job sobre owner hasta _settle(). Mientras tanto owner está
+        incompleto: todo lo que pueda verlo se pospone también, detrás, así que el
+        orden relativo se conserva. inert: job no ejecuta código de usuario."""
         oid = id(owner)
+        if not inert:
+            self._late_hooks.add(oid)
         self._late_objs[oid] = self._late_objs.get(oid, 0) + 1
         self._late.append((owner, job))
 
@@ -1586,6 +1592,7 @@ class _Decoder:
                 self._late_objs[oid] = left
             else:
                 del self._late_objs[oid]
+        self._late_hooks.clear()
 
     def _defer(self, pending: _Pending, fixup: Callable[[Any], None]) -> None:
         """Programa fixup(valor) para cuando pending.ref_id se resuelva."""
@@ -1751,40 +1758,41 @@ class _Decoder:
     ) -> None:
         """Asigna obj.key. Un _Pending nunca se asigna. Con sentinelas vivos, una
         escritura que ejecuta código de usuario se pospone si value o lo ya asignado
-        en obj alcanzan algo a medias. Una escritura inerte guarda el contenedor, que
-        sus fix-ups parchean en su sitio; si obj ya tiene un setter pospuesto va
-        detrás, para que ese setter no pise un atributo posterior.
+        en obj alcanzan algo a medias; desde ahí, todo lo posterior de obj va detrás,
+        en su orden. Una escritura inerte guarda el contenedor, que sus fix-ups
+        parchean en su sitio.
         hooked: otro atributo de obj sí ejecuta código, que vería este a través de
-        self: si alcanza el sentinela también se pospone, y aquel corre en su sitio."""
+        self: si alcanza el sentinela se pospone solo este, y los demás de obj siguen
+        en su sitio."""
         is_pending = type(value) is _Pending
         if not is_pending and not self._dirty:
             setter(obj, key, value)
             return
         if inert is None:
             inert = self._write_is_inert(type(obj), key, setter)
-        if inert:
-            if id(obj) not in self._late_objs:
-                if is_pending:
-                    self._mark_obj_pending(obj)
+        if id(obj) not in self._late_hooks:
+            if inert and is_pending:
+                self._mark_obj_pending(obj)
 
-                    def _apply(val: Any) -> None:
-                        self._unmark_obj_pending(obj)
-                        setter(obj, key, val)
+                def _apply(val: Any) -> None:
+                    self._unmark_obj_pending(obj)
+                    setter(obj, key, val)
 
-                    self._defer(value, _apply)
-                    return
+                self._defer(value, _apply)
+                return
+            if inert:
                 if not hooked or self._scan(value) < _SCAN_PENDING:
                     setter(obj, key, value)
                     return
-        elif not is_pending:
-            visible = (value, *self._subgraph_children(obj))
-            if self._scan(visible) < _SCAN_LATE:
-                setter(obj, key, value)
-                return
+            elif not is_pending:
+                visible = (value, *self._subgraph_children(obj))
+                if self._scan(visible) < _SCAN_LATE:
+                    setter(obj, key, value)
+                    return
         box = [value]
         if is_pending:
             self._defer_seq_slot(value, list.__setitem__, box, 0)
-        self._queue_late(obj, lambda: setter(obj, key, box[0]))
+        self._queue_late(obj, lambda: setter(obj, key, box[0]), inert=inert)
 
     def _put_late(
         self, owner: Any, put: Callable[[Any, Any], None], pair: List[Any]
