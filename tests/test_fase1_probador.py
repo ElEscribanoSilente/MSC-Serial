@@ -261,16 +261,20 @@ class _SimpleDC:
     b: str = "ok"
 
 
-@dataclasses.dataclass(slots=True)
-class _SlotsDC:
-    a: int
-    b: str = "ok"
+_OBJ_TEST_CLASSES: list[type] = [_PlainDictObj, _PureSlotsObj, _HybridPlainObj, _SimpleDC]
 
+if sys.version_info >= (3, 10):
+    @dataclasses.dataclass(slots=True)
+    class _SlotsDC:
+        a: int
+        b: str = "ok"
 
-@dataclasses.dataclass(frozen=True, slots=True)
-class _FrozenSlotsDC:
-    a: int
-    b: str = "ok"
+    @dataclasses.dataclass(frozen=True, slots=True)
+    class _FrozenSlotsDC:
+        a: int
+        b: str = "ok"
+
+    _OBJ_TEST_CLASSES.extend([_SlotsDC, _FrozenSlotsDC])
 
 
 class _LongNameTZ(datetime.tzinfo):
@@ -852,7 +856,7 @@ def test_p5_tensor_pipes_and_requires_grad_validation():
 @pytest.mark.parametrize("version", [1, 2])
 @pytest.mark.parametrize(
     "cls",
-    [_PlainDictObj, _PureSlotsObj, _HybridPlainObj, _SimpleDC, _SlotsDC, _FrozenSlotsDC],
+    _OBJ_TEST_CLASSES,
 )
 def test_p5_obj_all_branches_reject_non_dict_and_non_str_keys(version: int, cls: type):
     mscs.register(cls)
