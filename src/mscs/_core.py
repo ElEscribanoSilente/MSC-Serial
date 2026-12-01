@@ -201,7 +201,7 @@ from datetime import datetime, date, time, timedelta
 from decimal import Decimal
 from enum import Enum
 from pathlib import Path, PosixPath, WindowsPath, PurePath, PurePosixPath, PureWindowsPath
-from types import ModuleType
+from types import MemberDescriptorType, ModuleType
 from typing import (
     Any,
     Callable,
@@ -701,6 +701,11 @@ def _generated_dataclass_state(cls: Type[Any]) -> bool:
             and getattr(cls, '__setstate__', None) is setstate)
 
 
+def _has_state_hook(cls: Type[Any], name: str) -> bool:
+    """True si cls (o un ancestro distinto de object) define el hook."""
+    return any(name in c.__dict__ for c in cls.__mro__ if c is not object)
+
+
 # ──────────────────────── ENCODER ─────────────────────────────────
 
 _SIMPLE_SET_SCALARS = (
@@ -714,6 +719,42 @@ _EXACT_WIRE_TYPES = (
     datetime, date, time, timedelta, Decimal,
     deque, list, tuple, frozenset, set, dict,
 )
+
+# Tipos cuyo valor NO vive en __dict__/__slots__ y que _OBJ no sabe reconstruir:
+# una subclase registrada viaja por el tag nativo (conserva el valor).
+_VALUE_WIRE_BASES: Tuple[Type[Any], ...] = (
+    UUID, Path, datetime, date, time, timedelta, Decimal,
+)
+
+# Builtins cuyo contenido _encode_obj extrae y _decode_obj reconstruye.
+_OBJ_BUILTIN_BASES: Tuple[Type[Any], ...] = (
+    tuple, frozenset, int, float, complex, str, bytes,
+    dict, list, set, deque, bytearray,
+)
+
+
+def _preserves_exact_type(cls: Type[Any]) -> bool:
+    """True si _OBJ transporta el contenido completo de una instancia de cls.
+
+    Las excepciones usan el tag nativo de su base, como una subclase sin
+    registrar: perder el subtipo es recuperable, perder el valor no. El estado
+    de una dataclass o de __getstate__/__setstate__ no incluye los elementos
+    del builtin del que hereda.
+    """
+    if issubclass(cls, _VALUE_WIRE_BASES):
+        return False
+    if _np is not None and issubclass(cls, _np.ndarray):
+        return False
+    if _torch is not None and issubclass(cls, _torch.Tensor):
+        return False
+    if issubclass(cls, _OBJ_BUILTIN_BASES):
+        return not (
+            dataclasses.is_dataclass(cls)
+            or _has_state_hook(cls, '__getstate__')
+            or _has_state_hook(cls, '__setstate__')
+        )
+    return True
+
 
 _SAFE_FACTORY_TYPES: Tuple[Type[Any], ...] = (
     list, dict, set, frozenset, tuple, deque, OrderedDict, defaultdict,
@@ -848,10 +889,7 @@ class _Encoder:
 
         generated_state = _generated_dataclass_state(cls)
         state: Any
-        if not generated_state and any(
-            '__getstate__' in c.__dict__ for c in cls.__mro__[:-1]
-            if c is not object
-        ):
+        if not generated_state and _has_state_hook(cls, '__getstate__'):
             state = obj.__getstate__()
         elif dataclasses.is_dataclass(obj) and not isinstance(obj, type):
             fields = dataclasses.fields(obj)
@@ -972,9 +1010,8 @@ class _Encoder:
         cls = type(obj)
         if (
             cls not in _EXACT_WIRE_TYPES
-            and not (_np is not None and cls is _np.ndarray)
-            and not (_torch is not None and cls is _torch.Tensor)
             and self.registry.is_registered_class(cls)
+            and _preserves_exact_type(cls)
         ):
             self._encode_obj(obj)
             return
@@ -1223,6 +1260,39 @@ _LEAF_SUBGRAPH_TYPES = (
 )
 
 
+# Veredictos de _Decoder._scan() sobre lo que un código de usuario podría ver.
+_SCAN_CLEAN = 0     # completo y sin nada pendiente: lo estará para siempre
+_SCAN_OPEN = 1      # nada pendiente ahora, pero alcanza un contenedor abierto
+_SCAN_LATE = 2      # alcanza algo pospuesto
+_SCAN_PENDING = 3   # alcanza el sentinela o un atributo que espera una ventana
+
+_NATIVE_HASHES = tuple(
+    c.__hash__ for c in (object, Enum, int, float, complex, str, bytes)
+)
+_NATIVE_EQS = tuple(
+    c.__eq__ for c in (object, int, float, complex, str, bytes)
+)
+
+
+def _hash_is_inert(value: Any) -> bool:
+    """True si hash()/== sobre value no puede ejecutar código de usuario.
+    Conservador: una tupla larga o anidada se da por no inerte (O(1) por clave)."""
+    def inert(cls: Any) -> bool:
+        if cls in _LEAF_SUBGRAPH_TYPES:
+            return True
+        if cls.__hash__ is object.__hash__ and cls.__eq__ is object.__eq__:
+            return True
+        return bool(
+            issubclass(cls, Enum)
+            and any(cls.__hash__ is h for h in _NATIVE_HASHES)
+            and any(cls.__eq__ is e for e in _NATIVE_EQS)
+        )
+
+    if type(value) in (tuple, frozenset):
+        return len(value) <= 32 and all(inert(type(item)) for item in value)
+    return inert(type(value))
+
+
 class _Pending:
     """Sentinela que _REF devuelve al apuntar a un slot aún en ventana
     (ciclo hacia una tupla ancestro en construcción). Nunca escapa del
@@ -1236,8 +1306,11 @@ class _Pending:
 class _Decoder:
     __slots__ = ('buf', 'depth', 'refs', 'strict', 'path', '_fixups',
                  '_open_windows', 'max_depth', '_hash_remaining', '_hash_costs',
-                 '_pending_objs', '_pending_deep_objs', '_resolve_queue',
-                 '_resolving', '_saw_pending', 'registry')
+                 '_pending_objs', '_resolve_queue', '_resolving', '_saw_pending',
+                 '_dirty', '_late', '_late_objs', '_late_hooks', '_open',
+                 '_open_objs', '_clean',
+                 '_scan_remaining',
+                 '_slot_cache', 'registry')
 
     def __init__(self, buf: io.BytesIO, *, strict: bool = True,
                  max_depth: Optional[int] = None,
@@ -1250,13 +1323,31 @@ class _Decoder:
         self.path: List[str] = []  # breadcrumbs para errores
         self._fixups: Dict[int, List[Callable[[Any], None]]] = {}
         self._open_windows = 0              # slots _PENDING_SLOT vivos en refs
-        self._pending_objs: Dict[int, int] = {}
-        self._pending_deep_objs: Dict[int, int] = {}
         self._resolve_queue: deque[Tuple[int, Any]] = deque()
         self._resolving = False
-        self._saw_pending = False
+        self._saw_pending = False           # se emitió algún sentinela en este decode
+        # _dirty: se emitió un sentinela y aún queda alguna ventana abierta. Solo
+        # entonces hay que decidir, antes de ejecutar código de usuario, si lo que
+        # puede ver alcanza algo a medias. Si no lo alcanza se ejecuta en el acto;
+        # si lo alcanza espera en _late, en orden de decodificación, hasta que no
+        # quede ventana abierta (ningún sentinela) ni objeto a medio construir
+        # (ninguna clave con hash provisional).
+        self._dirty = False
+        self._late: deque[Tuple[Any, Callable[[], None]]] = deque()
+        self._late_objs: Dict[int, int] = {}     # id -> trabajos sin ejecutar
+        self._late_hooks: Set[int] = set()       # de ellos, con código de usuario
+        self._open: List[int] = []               # contenedores que se están llenando
+        self._open_objs = 0                      # de ellos, objetos registrados
+        # id -> objeto con todo su subgrafo completo y limpio. El decoder no vuelve a
+        # escribir en él; los enlaces que un hook añada a mano no se rastrean.
+        self._clean: Dict[int, Any] = {}
+        self._pending_objs: Dict[int, int] = {}  # id -> atributos que esperan ventana
+        self._slot_cache: Dict[Type[Any], Tuple[Any, ...]] = {}
         self.max_depth = _validate_limit(max_depth, MAX_DEPTH, 'max_depth')
         self._hash_remaining = _validate_limit(max_hash_work, MAX_HASH_WORK, 'max_hash_work')
+        # Trabajo de rastreo en todo el decode. Agotarlo falla cerrado: posponer lo
+        # que no se pudo acotar cambiaría en silencio el orden de los hooks.
+        self._scan_remaining = self._hash_remaining * 4
         self.registry = _validate_registry(registry)
         # id -> (objeto retenido, coste expandido, altura). No se hashea el
         # objeto al inspeccionarlo; el coste suma cada REF aunque el recorrido
@@ -1282,7 +1373,7 @@ class _Decoder:
         def known(value: Any) -> Optional[Tuple[Any, int, int]]:
             vtype: Type[Any] = type(value)
             if not (
-                isinstance(value, (tuple, frozenset))
+                issubclass(vtype, (tuple, frozenset))
                 and getattr(vtype, '__hash__', None) in (tuple.__hash__, frozenset.__hash__)
             ):
                 return (value, 1, 0)
@@ -1292,7 +1383,12 @@ class _Decoder:
         if metric is None:
             # Cada frame retiene solo un iterador; no expande un DAG ni copia
             # los hijos de una colección ancha para recorrerla.
-            stack: List[List[Any]] = [[obj, iter(obj), 1, 1]]
+            def items_of(value: Any) -> Any:
+                # Como el hash nativo: sin pasar por un __iter__ de usuario.
+                base: Any = tuple if issubclass(type(value), tuple) else frozenset
+                return base.__iter__(value)
+
+            stack: List[List[Any]] = [[obj, items_of(obj), 1, 1]]
             while stack:
                 frame = stack[-1]
                 check(int(frame[2]), max(int(frame[3]), len(stack)))
@@ -1308,7 +1404,7 @@ class _Decoder:
                     continue
                 child_metric = known(child)
                 if child_metric is None:
-                    stack.append([child, iter(child), 1, 1])
+                    stack.append([child, items_of(child), 1, 1])
                 else:
                     frame[2] += child_metric[1]
                     frame[3] = max(int(frame[3]), child_metric[2] + 1)
@@ -1450,7 +1546,10 @@ class _Decoder:
 
     def _resolve_ref(self, ref_id: int, obj: Any) -> None:
         """Publica el valor final de un slot pendiente y aplica los fix-ups
-        que esperaban por él (huecos dejados por _REF durante la ventana)."""
+        que esperaban por él (huecos dejados por _REF durante la ventana).
+
+        Los fix-ups son estructurales: ninguno ejecuta código de usuario. Lo que
+        sí lo haría espera en _late a que se cierre la última ventana."""
         self._resolve_queue.append((ref_id, obj))
         if self._resolving:
             return
@@ -1465,6 +1564,35 @@ class _Decoder:
                         fixup(val)
         finally:
             self._resolving = False
+        self._settle()
+
+    def _queue_late(
+        self, owner: Any, job: Callable[[], None], *, inert: bool = False
+    ) -> None:
+        """Pospone job sobre owner hasta _settle(). Mientras tanto owner está
+        incompleto: todo lo que pueda verlo se pospone también, detrás, así que el
+        orden relativo se conserva. inert: job no ejecuta código de usuario."""
+        oid = id(owner)
+        if not inert:
+            self._late_hooks.add(oid)
+        self._late_objs[oid] = self._late_objs.get(oid, 0) + 1
+        self._late.append((owner, job))
+
+    def _settle(self) -> None:
+        """Ejecuta lo pospuesto si ya no queda nada a medias."""
+        if not self._dirty or self._open_windows or self._open_objs:
+            return
+        self._dirty = False
+        while self._late:
+            owner, job = self._late.popleft()
+            job()
+            oid = id(owner)
+            left = self._late_objs[oid] - 1
+            if left:
+                self._late_objs[oid] = left
+            else:
+                del self._late_objs[oid]
+        self._late_hooks.clear()
 
     def _defer(self, pending: _Pending, fixup: Callable[[Any], None]) -> None:
         """Programa fixup(valor) para cuando pending.ref_id se resuelva."""
@@ -1488,99 +1616,135 @@ class _Decoder:
 
         self._defer(pending, _fixup)
 
-    def _mark_obj_pending(self, obj: Any, *, deep: bool = False) -> None:
+    def _mark_obj_pending(self, obj: Any) -> None:
         oid = id(obj)
         self._pending_objs[oid] = self._pending_objs.get(oid, 0) + 1
-        if deep:
-            self._pending_deep_objs[oid] = self._pending_deep_objs.get(oid, 0) + 1
 
-    def _unmark_obj_pending(self, obj: Any, *, deep: bool = False) -> None:
+    def _unmark_obj_pending(self, obj: Any) -> None:
         oid = id(obj)
         rem = self._pending_objs.get(oid, 0) - 1
         if rem <= 0:
             self._pending_objs.pop(oid, None)
         else:
             self._pending_objs[oid] = rem
-        if deep:
-            drem = self._pending_deep_objs.get(oid, 0) - 1
-            if drem <= 0:
-                self._pending_deep_objs.pop(oid, None)
-            else:
-                self._pending_deep_objs[oid] = drem
 
-    @staticmethod
-    def _iter_subgraph_children(node: Any) -> Iterable[Any]:
+    def _subgraph_children(self, node: Any) -> Iterable[Any]:
+        """Hijos directos de node sin ejecutar código de usuario: métodos de los
+        builtins sin enlazar y slots leídos por su descriptor (no por nombre, que
+        una property de la subclase podría haber redefinido)."""
         node_type = type(node)
         if node_type in (list, tuple, deque, set, frozenset):
             return cast(Iterable[Any], node)
         if node_type is dict:
             return list(node.keys()) + list(node.values())
-        if node_type in _LEAF_SUBGRAPH_TYPES or isinstance(node, (Enum, type)):
+        if node_type in _LEAF_SUBGRAPH_TYPES or issubclass(node_type, (Enum, type)):
             return ()
         if _np is not None and node_type is _np.ndarray:
             return ()
         if _torch is not None and node_type is _torch.Tensor:
             return ()
         children: List[Any] = []
-        if isinstance(node, (list, tuple, deque, set, frozenset)):
-            children.extend(node)
-        elif isinstance(node, dict):
+        if issubclass(node_type, dict):
             children.extend(dict.keys(node))
             children.extend(dict.values(node))
+        else:
+            for base in (list, tuple, deque, set, frozenset):
+                if issubclass(node_type, base):
+                    children.extend(base.__iter__(node))
+                    break
         try:
             d = object.__getattribute__(node, '__dict__')
         except AttributeError:
             d = None
         if isinstance(d, dict):
-            children.extend(d.values())
-        for slot in _collect_slot_names(node_type):
+            children.extend(dict.values(d))
+        members = self._slot_cache.get(node_type)
+        if members is None:
+            members = tuple(
+                desc for klass in node_type.__mro__ for desc in klass.__dict__.values()
+                if type(desc) is MemberDescriptorType
+            )
+            self._slot_cache[node_type] = members
+        for desc in members:
             try:
-                children.append(object.__getattribute__(node, slot))
+                children.append(desc.__get__(node, node_type))
             except AttributeError:
                 pass
         return children
 
-    def _contains_pending(self, root: Any, *, include_deferred_objs: bool = False,
-                          include_deep_objs: bool = False) -> bool:
-        """True si root alcanza algún _Pending o un objeto con atributos
-        diferidos (según flags). Recorrido iterativo sin RecursionError."""
-        if not self._saw_pending:
-            return False
+    def _scan(self, root: Any, *, hashes: bool = False) -> int:
+        """Veredicto sobre ejecutar ya código de usuario que puede observar root.
+
+        El recorrido es O(grafo alcanzable) y se repite por operación: los
+        subgrafos completos y limpios se memorizan, y el resto se cobra de un
+        presupuesto acumulado que, al agotarse, falla cerrado.
+        hashes: quien llama hashea ya y no puede esperar (frozenset, Enum); un
+        objeto con atributos sin asignar cuenta como pendiente."""
+        if not self._dirty or type(root) in _LEAF_SUBGRAPH_TYPES or id(root) in self._clean:
+            return _SCAN_CLEAN
+        open_ids = set(self._open)
+        verdict = _SCAN_CLEAN
+        stack: List[Any] = [root]
+        seen: Dict[int, Any] = {}
+        while stack:
+            cur = stack.pop()
+            if type(cur) is _Pending:
+                return _SCAN_PENDING
+            cur_id = id(cur)
+            if cur_id in seen or cur_id in self._clean or type(cur) in _LEAF_SUBGRAPH_TYPES:
+                continue
+            seen[cur_id] = cur
+            if cur_id in self._pending_objs:
+                if hashes:
+                    return _SCAN_PENDING
+                verdict = max(verdict, _SCAN_OPEN)
+            if cur_id in self._late_objs:
+                verdict = _SCAN_LATE
+            elif cur_id in open_ids:
+                verdict = max(verdict, _SCAN_OPEN)
+            before = len(stack)
+            stack.extend(self._subgraph_children(cur))
+            # Un slot sin asignar no aporta hijo, pero leerlo cuesta lo mismo.
+            self._scan_remaining -= (
+                1 + len(stack) - before + len(self._slot_cache.get(type(cur), ()))
+            )
+            if self._scan_remaining < 0:
+                raise MSCDecodeError(
+                    f'Límite de rastreo de referencias pendientes excedido en '
+                    f'{self._path_str()}: sube max_hash_work si el dato es confiable'
+                )
+        if verdict == _SCAN_CLEAN:
+            self._clean.update(seen)
+        return verdict
+
+    def _reaches_pending(self, root: Any) -> bool:
+        """Rastreo final, único y sin presupuesto, sobre el resultado."""
         stack: List[Any] = [root]
         seen: Set[int] = set()
         while stack:
             cur = stack.pop()
             if type(cur) is _Pending:
                 return True
-            cur_id = id(cur)
-            if include_deferred_objs and cur_id in self._pending_objs:
-                return True
-            if include_deep_objs and cur_id in self._pending_deep_objs:
-                return True
-            if cur_id in seen:
-                continue
-            seen.add(cur_id)
-            stack.extend(self._iter_subgraph_children(cur))
+            if id(cur) not in seen:
+                seen.add(id(cur))
+                stack.extend(self._subgraph_children(cur))
         return False
 
-    def _collect_pending_refs(self, root: Any) -> Set[int]:
-        """Devuelve todos los ref_id de _Pending alcanzables desde root."""
-        if not self._saw_pending:
-            return set()
-        refs: Set[int] = set()
-        stack: List[Any] = [root]
-        seen: Set[int] = set()
-        while stack:
-            cur = stack.pop()
-            if type(cur) is _Pending:
-                refs.add(cur.ref_id)
-                continue
-            cur_id = id(cur)
-            if cur_id in seen:
-                continue
-            seen.add(cur_id)
-            stack.extend(self._iter_subgraph_children(cur))
-        return refs
+    @staticmethod
+    def _write_is_inert(cls: Type[Any], key: str, setter: Callable[..., None]) -> bool:
+        """True si setter(obj, key, v) no puede ejecutar código de usuario: sin
+        __setattr__ propio y sin data descriptor salvo el de un __slots__."""
+        own_setattr: Any = getattr(cls, '__setattr__', None)
+        if setter is not object.__setattr__ and own_setattr is not object.__setattr__:
+            return False
+        for klass in cls.__mro__:
+            if key in klass.__dict__:
+                desc = klass.__dict__[key]
+                return (
+                    type(desc) is MemberDescriptorType
+                    or not hasattr(type(desc), '__set__')
+                )
+        return True
 
     def _assign_obj_attr(
         self,
@@ -1588,38 +1752,93 @@ class _Decoder:
         key: str,
         value: Any,
         setter: Callable[[Any, str, Any], None],
+        *,
+        inert: Optional[bool] = None,
+        hooked: bool = False,
     ) -> None:
-        if type(value) is _Pending:
-            self._mark_obj_pending(obj, deep=False)
-
-            def _apply_direct(val: Any, o: Any = obj, k: str = key, s: Callable[[Any, str, Any], None] = setter) -> None:
-                self._unmark_obj_pending(o, deep=False)
-                s(o, k, val)
-
-            self._defer(value, _apply_direct)
-        elif self._open_windows:
-            refs_needed = self._collect_pending_refs(value)
-            if refs_needed:
-                self._mark_obj_pending(obj, deep=True)
-                rem = [len(refs_needed)]
-
-                def _tick(_val: Any, o: Any = obj, k: str = key, v: Any = value, s: Callable[[Any, str, Any], None] = setter) -> None:
-                    rem[0] -= 1
-                    if rem[0] == 0:
-                        self._unmark_obj_pending(o, deep=True)
-                        s(o, k, v)
-
-                for rid in refs_needed:
-                    self._defer(_Pending(rid), _tick)
-            else:
-                setter(obj, key, value)
-        else:
+        """Asigna obj.key. Un _Pending nunca se asigna. Con sentinelas vivos, una
+        escritura que ejecuta código de usuario se pospone si value o lo ya asignado
+        en obj alcanzan algo a medias; desde ahí, todo lo posterior de obj va detrás,
+        en su orden. Una escritura inerte guarda el contenedor, que sus fix-ups
+        parchean en su sitio.
+        hooked: otro atributo de obj sí ejecuta código, que vería este a través de
+        self: si alcanza el sentinela se pospone solo este, y los demás de obj siguen
+        en su sitio."""
+        is_pending = type(value) is _Pending
+        if not is_pending and not self._dirty:
             setter(obj, key, value)
+            return
+        if inert is None:
+            inert = self._write_is_inert(type(obj), key, setter)
+        if id(obj) not in self._late_hooks:
+            if inert and is_pending:
+                self._mark_obj_pending(obj)
+
+                def _apply(val: Any) -> None:
+                    self._unmark_obj_pending(obj)
+                    setter(obj, key, val)
+
+                self._defer(value, _apply)
+                return
+            if inert:
+                if not hooked or self._scan(value) < _SCAN_PENDING:
+                    setter(obj, key, value)
+                    return
+            elif not is_pending:
+                visible = (value, *self._subgraph_children(obj))
+                if self._scan(visible) < _SCAN_LATE:
+                    setter(obj, key, value)
+                    return
+        box = [value]
+        if is_pending:
+            self._defer_seq_slot(value, list.__setitem__, box, 0)
+        self._queue_late(obj, lambda: setter(obj, key, box[0]), inert=inert)
+
+    def _put_late(
+        self, owner: Any, put: Callable[[Any, Any], None], pair: List[Any]
+    ) -> None:
+        """Pospone la inserción de un par (o, en un set, de un item)."""
+        def _job() -> None:
+            k, v = pair
+            self._check_hash_work(k)
+            # k contiene al contenedor donde es clave y aún le quedan trabajos: un
+            # hash de usuario sería provisional y nadie volvería a encontrarla.
+            parts = k if type(k) in (tuple, frozenset) else (k,)
+            if any(
+                id(part) in self._late_objs and not _hash_is_inert(part) for part in parts
+            ):
+                raise MSCDecodeError(
+                    "Una clave necesita su propio hash para construirse — ciclo irresoluble"
+                )
+            put(k, v)
+
+        self._queue_late(owner, _job)
+
+    def _keys_allow_insert(self, container: Any) -> bool:
+        """True si insertar en container no puede llamar al __eq__ de una clave ya
+        presente que alcance algo a medias."""
+        exposed = [k for k in container if not _hash_is_inert(k)]
+        return not exposed or self._scan(exposed) == _SCAN_CLEAN
+
+    def _must_put_late(self, key: Any) -> bool:
+        return not _hash_is_inert(key) and self._scan(key) != _SCAN_CLEAN
+
+    def _reject_if_pending(self, value: Any, what: str) -> None:
+        if type(value) is _Pending:
+            raise MSCDecodeError(
+                f"{what} referencia un contenedor en construcción en "
+                f"{self._path_str()} — payload corrupto o forjado"
+            )
 
     def _validate_obj_extra(self, extra: Any, class_path: str) -> Dict[str, Any]:
         if type(extra) is not dict:
             raise MSCDecodeError(
                 f"Estado de objeto inválido en {class_path} en {self._path_str()}"
+            )
+        if id(extra) in self._late_objs:
+            # Un dict de estado a medio llenar solo sale de claves no-str.
+            raise MSCDecodeError(
+                f"Clave de estado debe ser str en {class_path} en {self._path_str()}"
             )
         for k in extra:
             if type(k) is not str:
@@ -1636,29 +1855,31 @@ class _Decoder:
             return
         slot_names = _collect_slot_names(cls)
         try:
-            object.__getattribute__(obj, '__dict__')
+            inst_dict = object.__getattribute__(obj, '__dict__')
             has_dict = True
         except AttributeError:
+            inst_dict = None
             has_dict = False
-        if not slot_names and has_dict:
-            if self._open_windows:
-                for k, v in extra_dict.items():
-                    self._assign_obj_attr(
-                        obj, k, v,
-                        lambda o, attr, val: object.__getattribute__(o, '__dict__').__setitem__(attr, val),
-                    )
+        if not slot_names and has_dict and not self._dirty:
+            inst_dict.update(extra_dict)
+            return
+        # Un __dict__ de una subclase de dict ejecutaría su __setitem__.
+        dict_is_inert = type(inst_dict) is dict
+        slot_set = set(slot_names)
+        hooked = self._dirty and any(
+            not self._write_is_inert(cls, k, setattr) if k in slot_set or not has_dict
+            else not dict_is_inert
+            for k in extra_dict
+        )
+        for k, v in extra_dict.items():
+            if k in slot_set or not has_dict:
+                self._assign_obj_attr(obj, k, v, setattr, hooked=hooked)
             else:
-                object.__getattribute__(obj, '__dict__').update(extra_dict)
-        else:
-            slot_set = set(slot_names)
-            for k, v in extra_dict.items():
-                if k in slot_set or not has_dict:
-                    self._assign_obj_attr(obj, k, v, setattr)
-                else:
-                    self._assign_obj_attr(
-                        obj, k, v,
-                        lambda o, attr, val: object.__getattribute__(o, '__dict__').__setitem__(attr, val),
-                    )
+                self._assign_obj_attr(
+                    obj, k, v,
+                    lambda o, attr, val: object.__getattribute__(o, '__dict__').__setitem__(attr, val),
+                    inert=dict_is_inert, hooked=hooked,
+                )
 
     def assert_fully_resolved(self, result: Any) -> Any:
         """Rechaza payloads que dejaron refs sin resolver. Un payload
@@ -1666,8 +1887,8 @@ class _Decoder:
         forjado puede dejar placeholders colgando (p. ej. una tupla que
         se referencia a sí misma sin ancestro que la resuelva)."""
         if (type(result) is _Pending or self._open_windows or self._fixups
-                or self._pending_objs or self._pending_deep_objs
-                or (self._saw_pending and self._contains_pending(result, include_deferred_objs=True))):
+                or self._late or self._pending_objs
+                or (self._saw_pending and self._reaches_pending(result))):
             raise MSCDecodeError(
                 "Payload con referencias sin resolver hacia contenedores "
                 "nunca completados — corrupto o forjado."
@@ -1742,16 +1963,7 @@ class _Decoder:
                     f"Items de subclase frozenset inválidos en {class_path} en {self._path_str()}"
                 )
             self._validate_obj_extra(extra, class_path)
-            for item in items:
-                if type(item) is _Pending or (
-                    self._open_windows
-                    and self._contains_pending(item, include_deferred_objs=True)
-                ):
-                    raise MSCDecodeError(
-                        f"frozenset referencia un contenedor en construcción en "
-                        f"{self._path_str()} — payload corrupto o forjado"
-                    )
-                self._check_hash_work(item)
+            self._check_frozenset_items(items)
             built_fs = frozenset.__new__(cls, items)
             self._apply_obj_extra(built_fs, cls, extra, class_path)
             self._resolve_ref(ref_id, built_fs)
@@ -1779,6 +1991,47 @@ class _Decoder:
 
         raise MSCDecodeError(f"Subclase inmutable no soportada: {class_path}")
 
+    def _check_frozenset_items(self, items: List[Any]) -> None:
+        """Un frozenset se hashea al construirse: no puede esperar en _late."""
+        for item in items:
+            if type(item) is _Pending:
+                raise MSCDecodeError(
+                    f"frozenset referencia un contenedor en construcción en "
+                    f"{self._path_str()} — payload corrupto o forjado"
+                )
+            self._check_hash_work(item)
+        if self._dirty:
+            exposed = [item for item in items if not _hash_is_inert(item)]
+            if self._scan(exposed, hashes=True) >= _SCAN_LATE:
+                raise MSCDecodeError(
+                    f"frozenset referencia un contenedor en construcción en "
+                    f"{self._path_str()} — payload corrupto o forjado"
+                )
+
+    def _check_dict_subclass_items(self, items: List[Any], class_path: str) -> bool:
+        """Valida los pares; True si deben insertarse desde _late."""
+        late = False
+        for pair in items:
+            if type(pair) is _Pending:
+                late = True  # par-tupla en construcción: lo parchea su fix-up
+                continue
+            if type(pair) not in (tuple, list) or len(pair) != 2:
+                raise MSCDecodeError(
+                    f"Par inválido en subclase dict {class_path} en {self._path_str()}"
+                )
+            k, v = pair
+            # El encoder emite pares-tupla: un sentinela dentro de un par ya
+            # materializado solo sale de un par-lista forjado.
+            if type(v) is _Pending:
+                raise MSCDecodeError(
+                    f"valor de subclase dict {class_path} referencia un contenedor "
+                    f"en construcción en {self._path_str()} — payload corrupto o forjado"
+                )
+            self._reject_if_pending(k, "clave de dict")
+            if self._dirty and not late and self._must_put_late(k):
+                late = True
+        return late
+
     def _populate_dict_subclass(
         self,
         obj: Any,
@@ -1786,25 +2039,30 @@ class _Decoder:
         items: List[Any],
         class_path: str,
     ) -> None:
+        base_put: Any = OrderedDict.__setitem__ if is_ordered else dict.__setitem__
+
+        def put(k: Any, v: Any) -> None:
+            base_put(obj, k, v)
+
+        if not self._check_dict_subclass_items(items, class_path):
+            for k, v in items:
+                self._check_hash_work(k)
+                put(k, v)
+            return
+
         for pair in items:
-            if type(pair) not in (tuple, list) or len(pair) != 2:
-                raise MSCDecodeError(
-                    f"Par inválido en subclase dict {class_path} en {self._path_str()}"
-                )
-            k, v = pair
-            if type(k) is _Pending or (
-                self._open_windows
-                and self._contains_pending(k, include_deferred_objs=True)
-            ):
-                raise MSCDecodeError(
-                    f"clave de dict referencia un contenedor en construcción en "
-                    f"{self._path_str()} — payload corrupto o forjado"
-                )
-            self._check_hash_work(k)
-            if is_ordered:
-                OrderedDict.__setitem__(obj, k, v)
+            if type(pair) is _Pending:
+                box: List[Any] = [None, None]
+
+                def _fill(val: Any, target: List[Any] = box) -> None:
+                    if type(val) not in (tuple, list) or len(val) != 2:
+                        raise MSCDecodeError(f"Par inválido en subclase dict {class_path}")
+                    target[:] = val
+
+                self._defer(pair, _fill)
+                self._put_late(obj, put, box)
             else:
-                dict.__setitem__(obj, k, v)
+                self._put_late(obj, put, list(pair))
 
     def _decode_mutable_subclass(
         self, ref_id: int, cls: Type[Any], class_path: str
@@ -1828,6 +2086,8 @@ class _Decoder:
             raise MSCDecodeError(f"Subclase mutable no soportada: {class_path}")
 
         self._resolve_ref(ref_id, obj)
+        self._open.append(id(obj))
+        self._open_objs += 1
         self.path.append(class_path.rsplit('.', 1)[-1])
         state = self.decode()
         self.path.pop()
@@ -1881,21 +2141,7 @@ class _Decoder:
                 )
             self._validate_obj_extra(extra, class_path)
             is_ordered = issubclass(cls, OrderedDict)
-            pending_indices = [i for i, pair in enumerate(items) if type(pair) is _Pending]
-            if not pending_indices:
-                self._populate_dict_subclass(obj, is_ordered, items, class_path)
-            else:
-                self._mark_obj_pending(obj, deep=True)
-                remaining = [len(pending_indices)]
-
-                def _finalize_dict(_val: Any) -> None:
-                    remaining[0] -= 1
-                    if remaining[0] == 0:
-                        self._unmark_obj_pending(obj, deep=True)
-                        self._populate_dict_subclass(obj, is_ordered, items, class_path)
-
-                for idx in pending_indices:
-                    self._defer(items[idx], _finalize_dict)
+            self._populate_dict_subclass(obj, is_ordered, items, class_path)
             self._apply_obj_extra(obj, cls, extra, class_path)
             return obj
 
@@ -1962,16 +2208,14 @@ class _Decoder:
                 )
             self._validate_obj_extra(extra, class_path)
             for item in items:
-                if type(item) is _Pending or (
-                    self._open_windows
-                    and self._contains_pending(item, include_deferred_objs=True)
-                ):
-                    raise MSCDecodeError(
-                        f"set contiene una referencia a un contenedor en construcción en "
-                        f"{self._path_str()} — payload corrupto o forjado"
-                    )
-                self._check_hash_work(item)
-                set.add(obj, item)
+                self._reject_if_pending(item, "set")
+            set_late = self._dirty and any(self._must_put_late(item) for item in items)
+            for item in items:
+                if set_late:
+                    self._put_late(obj, lambda k, _v: set.add(obj, k), [item, None])
+                else:
+                    self._check_hash_work(item)
+                    set.add(obj, item)
             self._apply_obj_extra(obj, cls, extra, class_path)
             return obj
 
@@ -2005,20 +2249,28 @@ class _Decoder:
             # ciclos hacia el objeto resuelvan contra el fallback.
             fallback: Dict[str, Any] = {'__class__': class_path, '__state__': None}
             self._resolve_ref(ref_id, fallback)
+            self._open.append(id(fallback))
             self.path.append(class_path.rsplit('.', 1)[-1])
             state = self.decode()
             self.path.pop()
             self._assign_obj_attr(
                 fallback, '__state__', state,
                 lambda o, attr, val: o.__setitem__(attr, val),
+                inert=True,
             )
             return fallback
 
+        # Gemelo del control de _ENUM: un Enum con mixin (IntEnum, str+Enum, Flag)
+        # reconstruido con int.__new__/str.__new__ sería un miembro inexistente
+        # con el nombre y valor que elija el payload. El encoder usa _ENUM siempre.
+        if issubclass(cls, Enum):
+            raise MSCSecurityError(
+                f"Tag OBJ referencia clase Enum: {class_path!r}. "
+                f"Posible confusión de tipos."
+            )
+
         generated_state = _generated_dataclass_state(cls)
-        has_custom_setstate = not generated_state and any(
-            '__setstate__' in c.__dict__ for c in cls.__mro__[:-1]
-            if c is not object
-        )
+        has_custom_setstate = not generated_state and _has_state_hook(cls, '__setstate__')
 
         if not has_custom_setstate and not dataclasses.is_dataclass(cls):
             if issubclass(cls, (tuple, frozenset, int, float, complex, str, bytes)):
@@ -2032,6 +2284,8 @@ class _Decoder:
         # semántica que pickle en grafos cíclicos).
         obj = cast(Any, cls).__new__(cls)
         self._resolve_ref(ref_id, obj)
+        self._open.append(id(obj))
+        self._open_objs += 1
         self.path.append(class_path.rsplit('.', 1)[-1])
         state = self.decode()
         self.path.pop()
@@ -2042,7 +2296,8 @@ class _Decoder:
                 f"en construcción en {self._path_str()} — irresoluble"
             )
         if has_custom_setstate:
-            if self._open_windows and self._contains_pending(state, include_deep_objs=True):
+            verdict = self._scan(state)
+            if verdict == _SCAN_PENDING:
                 raise MSCDecodeError(
                     f"El estado de {class_path} contiene referencias a "
                     f"una tupla en construcción y la clase define "
@@ -2050,7 +2305,10 @@ class _Decoder:
                     f"través de él. Rompe el ciclo por un contenedor "
                     f"mutable o elimina __setstate__."
                 )
-            obj.__setstate__(state)
+            if verdict == _SCAN_LATE:
+                self._queue_late(obj, lambda: obj.__setstate__(state))
+            else:
+                obj.__setstate__(state)
         elif dataclasses.is_dataclass(cls):
             fields = [f.name for f in dataclasses.fields(cls)]
             if generated_state and type(state) in (list, tuple):
@@ -2061,7 +2319,14 @@ class _Decoder:
                 raise MSCDecodeError(
                     f"Estado de dataclass inválido en {class_path} en {self._path_str()}"
                 )
+            if id(state) in self._late_objs:
+                raise MSCDecodeError(
+                    f"Estado de dataclass inválido en {class_path} en {self._path_str()}"
+                )
             field_names = set(fields).union(_collect_slot_names(cls))
+            hooked = self._dirty and any(
+                not self._write_is_inert(cls, k, object.__setattr__) for k in state
+            )
             for k, v in state.items():
                 if type(k) is not str or k not in field_names:
                     raise MSCDecodeError(
@@ -2069,7 +2334,7 @@ class _Decoder:
                         f"{class_path} en {self._path_str()} — payload "
                         f"manipulado"
                     )
-                self._assign_obj_attr(obj, k, v, object.__setattr__)
+                self._assign_obj_attr(obj, k, v, object.__setattr__, hooked=hooked)
         else:
             self._apply_obj_extra(obj, cls, state, class_path)
         return obj
@@ -2108,6 +2373,7 @@ class _Decoder:
             val = self.refs[ref_id]
             if val is _PENDING_SLOT:
                 self._saw_pending = True
+                self._dirty = True
                 return _Pending(ref_id)
             return val
 
@@ -2197,10 +2463,7 @@ class _Decoder:
             self.path.append(f'Enum({class_path})')
             value = self.decode()
             self.path.pop()
-            if type(value) is _Pending or (
-                self._open_windows
-                and self._contains_pending(value, include_deferred_objs=True)
-            ):
+            if type(value) is _Pending or self._scan(value, hashes=True) >= _SCAN_LATE:
                 raise MSCDecodeError(
                     f"Enum value referencia un contenedor en construcción "
                     f"en {self._path_str()} — payload corrupto o forjado"
@@ -2219,6 +2482,7 @@ class _Decoder:
             n = self._read_length()
             res_list: List[Any] = []
             self._store_ref(res_list)
+            self._open.append(id(res_list))
             for i in range(n):
                 self.path.append(f'[{i}]')
                 item = self.decode()
@@ -2226,6 +2490,7 @@ class _Decoder:
                 res_list.append(item)
                 if type(item) is _Pending:
                     self._defer_seq_slot(item, list.__setitem__, res_list, i)
+            self._open.pop()
             return res_list
 
         if tag == _TUPLE:
@@ -2263,19 +2528,8 @@ class _Decoder:
         if tag == _FROZENSET:
             n = self._read_length()
             ref_id = self._reserve_ref()
-            fs_items: List[Any] = []
-            for _ in range(n):
-                item = self.decode()
-                if type(item) is _Pending or (
-                    self._open_windows
-                    and self._contains_pending(item, include_deferred_objs=True)
-                ):
-                    raise MSCDecodeError(
-                        f"frozenset referencia un contenedor en construcción en "
-                        f"{self._path_str()} — payload corrupto o forjado"
-                    )
-                self._check_hash_work(item)
-                fs_items.append(item)
+            fs_items = [self.decode() for _ in range(n)]
+            self._check_frozenset_items(fs_items)
             res_fset = frozenset(fs_items)
             self._resolve_ref(ref_id, res_fset)
             return res_fset
@@ -2284,47 +2538,54 @@ class _Decoder:
             n = self._read_length()
             res_set: Set[Any] = set()
             self._store_ref(res_set)
+            self._open.append(id(res_set))
+            set_ok: Optional[bool] = None
             for _ in range(n):
                 item = self.decode()
-                if type(item) is _Pending or (
-                    self._open_windows
-                    and self._contains_pending(item, include_deferred_objs=True)
-                ):
-                    raise MSCDecodeError(
-                        f"set contiene una referencia a un contenedor en "
-                        f"construcción en {self._path_str()} — payload "
-                        f"corrupto o forjado"
-                    )
+                self._reject_if_pending(item, "set")
+                if self._dirty:
+                    if set_ok is None:
+                        set_ok = self._keys_allow_insert(res_set)
+                    if (not set_ok or id(res_set) in self._late_objs
+                            or self._must_put_late(item)):
+                        self._put_late(res_set, lambda k, _v: res_set.add(k), [item, None])
+                        continue
                 self._check_hash_work(item)
                 res_set.add(item)
+            self._open.pop()
             return res_set
 
         if tag == _DICT:
             n = self._read_length()
             res_dict: Dict[Any, Any] = {}
             self._store_ref(res_dict)
+            self._open.append(id(res_dict))
+            dict_ok: Optional[bool] = None
             for i in range(n):
                 k = self.decode()
-                if type(k) is _Pending or (
-                    self._open_windows
-                    and self._contains_pending(k, include_deferred_objs=True)
-                ):
-                    raise MSCDecodeError(
-                        f"clave de dict referencia un contenedor en "
-                        f"construcción en {self._path_str()} — payload "
-                        f"corrupto o forjado"
-                    )
+                self._reject_if_pending(k, "clave de dict")
                 self.path.append(f'[item {i}]')
                 v = self.decode()
                 self.path.pop()
+                if self._dirty:
+                    if dict_ok is None:
+                        dict_ok = self._keys_allow_insert(res_dict)
+                    # Pospuesto un par, los siguientes van detrás: orden del dict.
+                    if (not dict_ok or id(res_dict) in self._late_objs
+                            or self._must_put_late(k)):
+                        pair = [k, v]
+                        if type(v) is _Pending:
+                            self._defer_seq_slot(v, list.__setitem__, pair, 1)
+                        self._put_late(res_dict, res_dict.__setitem__, pair)
+                        continue
                 self._set_dict_item(res_dict, k, v)
                 if type(v) is _Pending:
                     self._defer_dict_slot(v, res_dict, k)
+            self._open.pop()
             return res_dict
 
         if tag == _NDARRAY:
-            if _np is None:
-                raise MSCDecodeError("numpy requerido para deserializar arrays")
+            # Los metadatos se validan sin numpy: los mismos rechazos con o sin él.
             meta = self._decode_str(MAX_STRING)
             if meta.count('|') != 1:
                 raise MSCDecodeError(f"Metadata de ndarray inválida en {self._path_str()}")
@@ -2334,14 +2595,14 @@ class _Decoder:
                     f"numpy dtype no permitido en deserialización: {dtype_str!r}"
                 )
             shape = self._parse_shape(shape_str)
+            if _np is None:
+                raise MSCDecodeError("numpy requerido para deserializar arrays")
             n = self._read_length(MAX_SIZE)
             raw = self._read(n)
             arr = _np.frombuffer(raw, dtype=_np.dtype(dtype_str)).copy().reshape(shape)
             return self._store_ref(arr)
 
         if tag == _TENSOR:
-            if _torch is None or _np is None:
-                raise MSCDecodeError("torch y numpy requeridos para deserializar tensores")
             meta = self._decode_str(MAX_STRING)
             n_pipes = meta.count('|')
             if n_pipes not in (1, 2):
@@ -2359,6 +2620,8 @@ class _Decoder:
                     f"tensor dtype no permitido: {dtype_str!r}"
                 )
             shape = self._parse_shape(shape_str)
+            if _torch is None or _np is None:
+                raise MSCDecodeError("torch y numpy requeridos para deserializar tensores")
             n = self._read_length(MAX_SIZE)
             raw = self._read(n)
             tensor_val: Any
@@ -2387,6 +2650,7 @@ class _Decoder:
                 )
             res_deque: deque[Any] = deque(maxlen=maxlen)
             self._store_ref(res_deque)
+            self._open.append(id(res_deque))
             for i in range(n):
                 self.path.append(f'[{i}]')
                 item = self.decode()
@@ -2394,10 +2658,17 @@ class _Decoder:
                 res_deque.append(item)
                 if type(item) is _Pending:
                     self._defer_seq_slot(item, deque.__setitem__, res_deque, i)
+            self._open.pop()
             return res_deque
 
         if tag == _OBJ:
-            return self._decode_obj()
+            outer, outer_objs = len(self._open), self._open_objs
+            res_obj = self._decode_obj()
+            del self._open[outer:]
+            if self._open_objs != outer_objs:
+                self._open_objs = outer_objs
+                self._settle()
+            return res_obj
 
         raise MSCDecodeError(
             f"Tag desconocido: {tag!r} en {self._path_str()}"
@@ -2548,8 +2819,10 @@ def loads(data: bytes, *, strict: bool = True,
     max_depth: profundidad máxima de anidamiento (default MAX_DEPTH).
     max_hash_work: presupuesto acumulado de hash (default MAX_HASH_WORK).
                    Cuenta nodos expandidos de tuples/frozensets y un nodo
-                   por clave/item escalar. No limita métodos de clases
-                   registradas ni el coste de colisiones de hash.
+                   por clave/item escalar. También acota el rastreo de
+                   referencias en grafos con ciclos por tupla. No limita
+                   métodos de clases registradas ni el coste de colisiones
+                   de hash.
     registry: registro aislado opcional (default registro global).
 
     max_size y max_depth son los knobs soportados; reasignar mscs.MAX_SIZE /

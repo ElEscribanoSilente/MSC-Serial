@@ -50,10 +50,17 @@ Changelog = "https://github.com/ElEscribanoSilente/MSC-Serial/blob/main/CHANGELO
 
 [tool.hatch.build.targets.sdist]
 exclude = ["RELEASING.md", "/.forja/", "/_criba/", "/.claude/", "/.codex/", "/.agents/", "/.benchmarks/", "/.cache/"]
-include = ["/src/mscs/", "/tests/", "/README.md", "/CHANGELOG.md", "/LICENSE", "/pyproject.toml", "/SECURITY.md", "/.gitignore", "/scripts/"]
+include = ["/src/mscs/", "/tests/", "/README.md", "/CHANGELOG.md", "/LICENSE", "/pyproject.toml", "/SECURITY.md", "/.gitignore", "/scripts/", "/.github/workflows/"]
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/mscs"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+
+[tool.ruff]
+target-version = "py39"
+
+[tool.ruff.lint]
+select = ["E4", "E7", "E9", "F", "B", "PLE"]
+per-file-ignores = { "__init__.py" = ["F401"] }
